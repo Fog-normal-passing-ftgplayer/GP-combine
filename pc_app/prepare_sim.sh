@@ -25,14 +25,21 @@ if [ -z "$SIM_DIR" ]; then
 fi
 echo "[sim] 仿真器目录: $SIM_DIR"
 
-need_build=0
-for v in 240 320 172; do
-  [ -f "$SIM_DIR/build/libsim$v.so" ] || need_build=1
-done
-if [ "$need_build" = "1" ] && [ "$CHECK_ONLY" = "0" ]; then
+# --check 只检查现有二进制；正常打包时强制走一遍构建，避免源码变了还拷旧 .so。
+# AUTO_INO=1 让 build.sh 在固件源码哈希变化时自动重跑 compile_ino.sh；
+# 没变化时只重编 .so，几秒完成。
+if [ "$CHECK_ONLY" = "0" ]; then
+  need_build=1
+else
+  need_build=0
+  for v in 240 320 172; do
+    [ -f "$SIM_DIR/build/libsim$v.so" ] || need_build=1
+  done
+fi
+if [ "$need_build" = "1" ]; then
   for v in 240 320 172; do
     echo "[sim] 构建共享库 $v…"
-    ( cd "$SIM_DIR" && LIB=1 ./build.sh "$v" >/dev/null )
+    ( cd "$SIM_DIR" && AUTO_INO=1 LIB=1 ./build.sh "$v" >/dev/null )
   done
 fi
 

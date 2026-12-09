@@ -327,11 +327,12 @@ static MenuOpt histOpts[] = {
   // 菜单页滑入动效：默认关，保持原来的瞬切；列表内的横滑动画不受影响
   {"菜单滑入", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
   {"图标菜单", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
+  {"放大输入历史", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
 };
 
 static MenuSection settingsSections[] = {
   {"手柄", gpOpts, 8},
-  {"显示", histOpts, 6},
+  {"显示", histOpts, 7},
   {"系统", sysOpts, 3},
 };
 static MenuSection sleepSections[] = {
@@ -1353,8 +1354,39 @@ void pushHist(const char *label) {
   redrawNeeded = true;
 }
 
+// 放大输入历史：中间把最近按下的键画大。方向键画箭头，其它照常显示标签。
+void drawBigInput(const char *lab) {
+  const int cx = 120, cy = 52;
+  uint16_t c = LAYOUT_HI;
+  char k = lab[0];
+  if (lab[1] == 0 && (k == 'U' || k == 'D' || k == 'L' || k == 'R')) {
+    const int head = 13, tip = 22, shaft = 26, half = 6;
+    if (k == 'U') {
+      fillTriangle(cx, cy - tip, cx - head, cy - tip + head, cx + head, cy - tip + head, c);
+      lfbRect(cx - half, cy - tip + head, half * 2, shaft, c);
+    } else if (k == 'D') {
+      fillTriangle(cx, cy + tip, cx - head, cy + tip - head, cx + head, cy + tip - head, c);
+      lfbRect(cx - half, cy + tip - head - shaft, half * 2, shaft, c);
+    } else if (k == 'L') {
+      fillTriangle(cx - tip, cy, cx - tip + head, cy - head, cx - tip + head, cy + head, c);
+      lfbRect(cx - tip + head, cy - half, shaft, half * 2, c);
+    } else {
+      fillTriangle(cx + tip, cy, cx + tip - head, cy - head, cx + tip - head, cy + head, c);
+      lfbRect(cx + tip - head - shaft, cy - half, shaft, half * 2, c);
+    }
+  } else {
+    const int sc = 6;
+    int w = (int)strlen(lab) * 4 * sc - sc;
+    drawTextBig(cx - w / 2, cy - 5 * sc / 2, lab, c, sc);
+  }
+}
+
 void drawInputHistory() {
   if (!histOpts[0].value) return;
+  if (histOpts[6].value && histCount > 0) {   // 放大输入历史
+    int last = (histHead - 1 + HIST_MAX) % HIST_MAX;
+    drawBigInput(histLabels[last]);
+  }
   int x = 6;
   for (int i = 0; i < histCount; i++) {
     int idx = (histHead - histCount + i + HIST_MAX) % HIST_MAX; // oldest first
@@ -1856,6 +1888,7 @@ void saveConfigFile() {
   f.printf("lock=%d\n", gpOpts[7].value);
   f.printf("mslide=%d\n", histOpts[4].value);
   f.printf("icmenu=%d\n", histOpts[5].value);
+  f.printf("bighist=%d\n", histOpts[6].value);
   f.flush();
   f.close();
   sendEspSave();   // 同时镜像到 Pico flash，断电后从 Pico 读回
@@ -1888,6 +1921,7 @@ void loadConfigFile() {
     else if (k == "lock") gpOpts[7].value = constrain(v, 0, 1);
     else if (k == "mslide") histOpts[4].value = constrain(v, 0, 1);
     else if (k == "icmenu") histOpts[5].value = constrain(v, 0, 1);
+    else if (k == "bighist") histOpts[6].value = constrain(v, 0, 1);
   }
   f.close();
   applyBgSettings();

@@ -229,10 +229,12 @@ int main(void) {
             uint8_t rpd = nrf_read(0x09) & 0x01;
             uint8_t fifo = nrf_read(0x17);
             uint8_t obs = nrf_read(0x08);
-            printf("HB t=%us pkts=%u last_rx=%us rpd=%u fifo=%02X lost=%u\n",
+            printf("HB t=%us pkts=%u last_rx=%us rpd=%u fifo=%02X lost=%u CONFIG=%02X EN_AA=%02X EN_RXADDR=%02X RF_CH=%02X RF_SETUP=%02X\n",
                    (unsigned)(now / 1000), (unsigned)n,
                    (unsigned)(last_rx_ms ? (now - last_rx_ms) / 1000 : 999),
-                   rpd, fifo, (unsigned)(obs >> 4));
+                   rpd, fifo, (unsigned)(obs >> 4),
+                   nrf_read(0x00), nrf_read(0x01), nrf_read(0x02),
+                   nrf_read(0x05), nrf_read(0x06));
             for (int i = 0; i < 8; i++)
                 if (mode_cnt[i]) printf("   seen mode=%02X x%u\n", modes[i], (unsigned)mode_cnt[i]);
             if (n > 0) led_rgb(0, 60, 0); else led_rgb(0, 0, 60);

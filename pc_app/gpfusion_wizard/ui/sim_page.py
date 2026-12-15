@@ -169,7 +169,8 @@ class SimPage(QWidget):
                 gfr = None
 
         cfg = {"layout": int(self.state.default_layout)}
-        ok = self.screen.start(res, gfr, cfg=cfg)
+        ok = self.screen.start(res, gfr, cfg=cfg,
+                              source_dir=getattr(self.state, "source_dir", "") or None)
         if ok:
             self._apply_power()
             self.screen.setFocus()
@@ -178,6 +179,14 @@ class SimPage(QWidget):
             import datetime
             mt = datetime.datetime.fromtimestamp(lib.stat().st_mtime).strftime("%m-%d %H:%M:%S")
             self.info.setText("引擎已启动：%dx%d · %s\n库文件：%s（%s）" % (w, h, src, lib, mt))
+
+    def refresh(self) -> None:
+        """状态变了（切动态壁纸 / 导入了新 GIF）就热重启预览。
+
+        只刷新正在跑的引擎，不自动启动（用户没打开预览时别偷偷占资源）。
+        """
+        if self.screen.running:
+            self._start()
 
     def _apply_power(self) -> None:
         mode = int(self.power_combo.currentData() or 0)

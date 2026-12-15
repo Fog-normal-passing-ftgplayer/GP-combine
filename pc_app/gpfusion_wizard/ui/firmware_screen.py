@@ -74,12 +74,13 @@ class FirmwareScreen(QWidget):
         self._timer.timeout.connect(self._on_tick)
 
     # ---------- 生命周期 ----------
-    def start(self, res: str, gfr: Path | None = None, cfg: dict[str, int] | None = None) -> bool:
+    def start(self, res: str, gfr: Path | None = None,
+              cfg: dict[str, int] | None = None, source_dir: str | None = None) -> bool:
         """启动（或重启）引擎。换了壁纸/分辨率都调用它。"""
         self.stop()
         try:
             self._fs_root = make_fs_root(gfr, cfg)
-            self._engine = SimEngine(res, self._fs_root)
+            self._engine = SimEngine(res, self._fs_root, source_dir)
         except Exception as exc:                       # noqa: BLE001
             self._engine = None
             self._pix = None

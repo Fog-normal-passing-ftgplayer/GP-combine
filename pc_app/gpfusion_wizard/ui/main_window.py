@@ -208,6 +208,9 @@ class MainWindow(QWidget):
         foot.addWidget(foot_hint)
         outer.addWidget(footer)
 
+        # 壁纸/GIF 变了，正在跑的预览要跟着热重启，不然画面还是旧的
+        self.bg_page.changed.connect(self.sim_page.refresh)
+        self.gif_page.changed.connect(self.sim_page.refresh)
         self.prep_page.ready_changed.connect(self._update_nav)
         self.prep_page.resolution_changed.connect(self._on_resolution_changed)
         self.lite_source_page.ready_changed.connect(self._update_nav)

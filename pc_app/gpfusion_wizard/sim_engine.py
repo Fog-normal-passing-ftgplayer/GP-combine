@@ -114,8 +114,9 @@ def _fresh_copy(src: Path) -> Path:
 class SimEngine:
     """一个分辨率对应一个引擎实例（固件的全局变量在库里，两个分辨率各一个库）。"""
 
-    def __init__(self, res: str, fs_root: Path | str) -> None:
-        path = find_lib(res)
+    def __init__(self, res: str, fs_root: Path | str,
+                 source_dir: str | None = None) -> None:
+        path = find_lib(res, source_dir)   # 打包版也要能读到仓库 build/ 里的新库
         if path is None:
             raise FileNotFoundError(
                 "找不到仿真库 libsim%s（先跑 tools 下 HEADLESS=1 ./build.sh 或 pc_app/prepare_sim.sh）"

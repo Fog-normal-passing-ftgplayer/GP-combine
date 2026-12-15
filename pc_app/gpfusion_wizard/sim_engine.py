@@ -14,10 +14,12 @@ import itertools
 import os
 import shutil
 import sys
+import time
 import tempfile
 from pathlib import Path
 
 from .app_config import screen_dims
+from .trace import tr
 
 # 与固件一致（esp32_170x320.ino / esp32.ino 的按键位掩码）
 BTN_A = 0x0001
@@ -55,6 +57,7 @@ def sync_to_bin(res: str, source_dir: str | None = None) -> Path | None:
             return dst
         pkg_bin.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
+        tr("[同步] %s -> %s" % (src, dst))
         return dst
     except OSError:
         return None
@@ -106,7 +109,13 @@ def find_lib(res: str, source_dir: str | None = None) -> Path | None:
 
     for c in cands:
         if c.is_file():
+            try:
+                mt = time.strftime("%m-%d %H:%M:%S", time.localtime(c.stat().st_mtime))
+            except OSError:
+                mt = "?"
+            tr("[选库] res=%s 命中 %s (%s)" % (res, c, mt))
             return c
+    tr("[选库] res=%s 没找到任何库。候选: %s" % (res, [str(c) for c in cands]))
     return None
 
 
@@ -129,6 +138,11 @@ class SimEngine:
     def __init__(self, res: str, fs_root: Path | str,
                  source_dir: str | None = None) -> None:
         path = find_lib(res, source_dir)   # 打包版也要能读到仓库 build/ 里的新库
+        try:
+            _mt = time.strftime("%m-%d %H:%M:%S", time.localtime(path.stat().st_mtime)) if path else "?"
+        except OSError:
+            _mt = "?"
+        tr("[引擎] res=%s fs_root=%s lib=%s (%s)" % (res, fs_root, path, _mt))
         if path is None:
             raise FileNotFoundError(
                 "找不到仿真库 libsim%s（先跑 tools 下 HEADLESS=1 ./build.sh 或 pc_app/prepare_sim.sh）"
@@ -224,6 +238,8 @@ def make_fs_root(gfr: Path | None = None, cfg: dict[str, int] | None = None) -> 
     调用方负责在用完后 ``shutil.rmtree``。
     """
     root = Path(tempfile.mkdtemp(prefix="gpv_"))
+    tr("[FS] root=%s gfr=%s (exists=%s) cfg=%s" % (
+        root, gfr, bool(gfr and Path(gfr).is_file()), cfg))
     if gfr is not None and Path(gfr).is_file():
         (root / "wp").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(gfr, root / "wp" / "1.gfr")

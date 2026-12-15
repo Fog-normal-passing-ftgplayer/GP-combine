@@ -127,6 +127,8 @@ def build_plan(res: str, source_dir: str | None = None) -> list[dict] | None:
     ini, lib = d / "compile_ino.sh", d / "build.sh"
     if not (ini.is_file() and lib.is_file()):
         return None
+    from .trace import tr
+    tr("[重编] tag=%s sim_dir=%s" % (tag, d))
     return [
         {"label": "生成 .ino.cpp（arduino-cli，几分钟）",
          "cmd": ["bash", str(ini), tag], "env": None},

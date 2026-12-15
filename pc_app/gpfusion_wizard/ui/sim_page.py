@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 
 from ..app_config import local_wallpaper_gfr, screen_dims
 from ..sim_build import SimBuilder, build_plan, compile_hint, diagnose
-from ..sim_engine import find_lib, lib_tag, sync_to_bin, lib_tag
+from ..sim_engine import find_lib, lib_tag, sync_to_bin
+from ..trace import tr
 from ..wizard_state import WizardState
 from .firmware_screen import FirmwareScreen
 
@@ -80,6 +81,10 @@ class SimPage(QWidget):
         self.stop_btn = QPushButton("停止")
         self.stop_btn.clicked.connect(self._stop)
         row.addWidget(self.stop_btn)
+        self.log_btn = QPushButton("打开追踪日志")
+        self.log_btn.setToolTip("记录每次预览启动、选库、重编的决策，排查到底跑的哪份库时用")
+        self.log_btn.clicked.connect(self._open_log)
+        row.addWidget(self.log_btn)
         row.addWidget(QLabel("  电源图标"))
         self.power_combo = QComboBox()
         self.power_combo.addItem("电池 75%", 0)
@@ -152,6 +157,9 @@ class SimPage(QWidget):
 
     def _start(self) -> None:
         res = str(self.res_combo.currentData() or self.state.screen_res)
+        tr("[预览] _start 触发: res=%s(combo=%s state=%s) bg_kind=%s source_dir=%s" % (
+            res, self.res_combo.currentData(), self.state.screen_res,
+            getattr(self.state, "bg_kind", "?"), getattr(self.state, "source_dir", "?")))
         lib = find_lib(res, getattr(self.state, "source_dir", "") or None)
         if lib is None:
             self.howto_btn.setVisible(True)
@@ -168,7 +176,9 @@ class SimPage(QWidget):
             except Exception:  # noqa: BLE001
                 gfr = None
 
+        tr("[预览] gfr=%s (%s)" % (gfr, "存在" if gfr else "无"))
         cfg = {"layout": int(self.state.default_layout)}
+        tr("[预览] screen.start res=%s gfr=%s cfg=%s" % (res, gfr, cfg))
         ok = self.screen.start(res, gfr, cfg=cfg,
                               source_dir=getattr(self.state, "source_dir", "") or None)
         if ok:
@@ -179,6 +189,7 @@ class SimPage(QWidget):
             import datetime
             mt = datetime.datetime.fromtimestamp(lib.stat().st_mtime).strftime("%m-%d %H:%M:%S")
             self.info.setText("引擎已启动：%dx%d · %s\n库文件：%s（%s）" % (w, h, src, lib, mt))
+            tr("[预览] %d x %d，%s（gif=%s）库=%s(%s)" % (w, h, src, gfr, lib, mt))
 
     def refresh(self) -> None:
         """状态变了（切动态壁纸 / 导入了新 GIF）就热重启预览。
@@ -230,6 +241,7 @@ class SimPage(QWidget):
         self.info.setText("正在构建 %d/%d：%s" % (cur, total, label))
 
     def _on_build_done(self, ok: bool) -> None:
+        tr("[重编] 完成 ok=%s" % ok)
         self.build_btn.setEnabled(True)
         self.reload_btn.setEnabled(True)
         if not ok:
@@ -254,6 +266,15 @@ class SimPage(QWidget):
     def _on_failed(self, msg: str) -> None:
         self.info.setText("真机预览不可用：%s" % msg)
         self.howto_btn.setVisible(True)
+
+    def _open_log(self) -> None:
+        from ..trace import trace_path
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(trace_path())))
+        except Exception:  # noqa: BLE001
+            pass
 
     def _show_howto(self) -> None:
         QMessageBox.information(self, "怎么生成仿真库", HOWTO)

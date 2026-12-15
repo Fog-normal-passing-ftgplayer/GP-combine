@@ -1357,7 +1357,7 @@ void pushHist(const char *label) {
 
 // 放大输入历史：中间把最近按下的键画大。方向键画箭头，其它照常显示标签。
 void drawBigInput(const char *lab) {
-  const int cx = 120, cy = 52;
+  const int cx = 120, cy = 135 / 2;   // 屏幕正中心
   uint16_t c = LAYOUT_HI;
   char k = lab[0];
   if (lab[1] == 0 && (k == 'U' || k == 'D' || k == 'L' || k == 'R')) {

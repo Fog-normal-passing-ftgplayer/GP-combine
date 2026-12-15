@@ -1361,24 +1361,26 @@ void drawBigInput(const char *lab) {
   uint16_t c = LAYOUT_HI;
   char k = lab[0];
   if (lab[1] == 0 && (k == 'U' || k == 'D' || k == 'L' || k == 'R')) {
-    const int head = 13, tip = 22, shaft = 26, half = 6;
+    // 以 (cx,cy) 为对称中心：总长 2*half，箭头头部宽 headW、深 headD，杆宽 2*shaftHalf
+    const int half = 27, headW = 19, headD = 17, shaftHalf = 7;
+    const int shaft = half * 2 - headD;
     if (k == 'U') {
-      fillTriangle(cx, cy - tip, cx - head, cy - tip + head, cx + head, cy - tip + head, c);
-      lfbRect(cx - half, cy - tip + head, half * 2, shaft, c);
+      fillTriangle(cx, cy - half, cx - headW, cy - half + headD, cx + headW, cy - half + headD, c);
+      lfbRect(cx - shaftHalf, cy - half + headD, shaftHalf * 2, shaft, c);
     } else if (k == 'D') {
-      fillTriangle(cx, cy + tip, cx - head, cy + tip - head, cx + head, cy + tip - head, c);
-      lfbRect(cx - half, cy + tip - head - shaft, half * 2, shaft, c);
+      fillTriangle(cx, cy + half, cx - headW, cy + half - headD, cx + headW, cy + half - headD, c);
+      lfbRect(cx - shaftHalf, cy + half - headD - shaft, shaftHalf * 2, shaft, c);
     } else if (k == 'L') {
-      fillTriangle(cx - tip, cy, cx - tip + head, cy - head, cx - tip + head, cy + head, c);
-      lfbRect(cx - tip + head, cy - half, shaft, half * 2, c);
+      fillTriangle(cx - half, cy, cx - half + headD, cy - headW, cx - half + headD, cy + headW, c);
+      lfbRect(cx - half + headD, cy - shaftHalf, shaft, shaftHalf * 2, c);
     } else {
-      fillTriangle(cx + tip, cy, cx + tip - head, cy - head, cx + tip - head, cy + head, c);
-      lfbRect(cx + tip - head - shaft, cy - half, shaft, half * 2, c);
+      fillTriangle(cx + half, cy, cx + half - headD, cy - headW, cx + half - headD, cy + headW, c);
+      lfbRect(cx + half - headD - shaft, cy - shaftHalf, shaft, shaftHalf * 2, c);
     }
   } else {
     const int sc = 6;
     int w = (int)strlen(lab) * ASCII_ADV * sc - (ASCII_ADV - ASCII_W) * sc;
-    drawTextBig(cx - w / 2, cy - 5 * sc / 2, lab, c, sc);
+    drawTextBig(cx - w / 2, cy - ASCII_H * sc / 2, lab, c, sc);
   }
 }
 

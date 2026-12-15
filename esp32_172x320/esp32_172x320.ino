@@ -1171,7 +1171,8 @@ static bool gifLoadFromFs(const char *path) {
   File f = LittleFS.open(path, "r");
   if (!f) return false;
   size_t n = f.size();
-  if (n < 16 || n > 3 * 1024 * 1024) { f.close(); return false; }
+  // 上限 3MB -> 6MB：16 色 100 帧的 320x172 GIF 约 4.7MB，3MB 会把正常壁纸直接拒掉
+  if (n < 16 || n > 6 * 1024 * 1024) { f.close(); return false; }
   uint8_t *buf = (uint8_t *)ps_malloc(n);
   if (!buf) { f.close(); return false; }
   size_t got = f.read(buf, n);

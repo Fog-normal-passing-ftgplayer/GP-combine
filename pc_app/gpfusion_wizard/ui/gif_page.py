@@ -22,7 +22,8 @@ from ..app_config import (
     local_wallpaper_gfr,
     screen_dims,
 )
-from ..gif_convert import FIRMWARE_MAX_FRAMES, generate_gif_gfr
+from ..gif_convert import (FIRMWARE_MAX_FRAMES, FIRMWARE_MAX_GFR_BYTES,
+                           generate_gif_gfr)
 from ..jobs import JobRunner
 from ..wallpaper_fs import flash_fs_cmd, stage_fs_image
 from ..wizard_state import WizardState
@@ -196,6 +197,10 @@ class GifPage(QWidget):
             except Exception:  # noqa: BLE001
                 n_src = 0
             trunc = ""
+            if gb > FIRMWARE_MAX_GFR_BYTES:
+                trunc += ("\n⚠ .gfr 大小 %.1f MB，超过固件上限 %.1f MB —— 设备会拒绝加载，"
+                          "显示静态背景（动态壁纸和 GIF 屏保都不生效）。请减少帧数或调色板。"
+                          % (gb / 1048576.0, FIRMWARE_MAX_GFR_BYTES / 1048576.0))
             if n_src > FIRMWARE_MAX_FRAMES:
                 trunc = ("\n⚠ 源 GIF 共 %d 帧，固件上限 %d 帧，已截断到前 %d 帧"
                          "（动画循环处会看到跳变）。"

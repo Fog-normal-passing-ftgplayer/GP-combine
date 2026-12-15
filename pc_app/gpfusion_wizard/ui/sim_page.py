@@ -96,6 +96,16 @@ class SimPage(QWidget):
             "真机上这两个由 Pico 的 STATUS 帧决定"
         )
         row.addWidget(self.power_combo)
+        row.addWidget(QLabel("  屏保"))
+        self.saver_combo = QComboBox()
+        for _i, _name in enumerate(("关闭", "雪花", "弹跳", "管道", "吐司", "MATRIX", "GIF")):
+            self.saver_combo.addItem(_name, _i)
+        self.saver_combo.setCurrentIndex(1)   # 固件默认值
+        self.saver_combo.setToolTip(
+            "对应固件 休眠>屏保模式。选 GIF 就是 GIF 屏保（此时动态壁纸让位）；"
+            "其它值 + 卡里有 1.gfr = 动态壁纸。")
+        self.saver_combo.currentIndexChanged.connect(self._on_saver_changed)
+        row.addWidget(self.saver_combo)
         self.build_btn = QPushButton("编译固件并重启预览")
         self.build_btn.setToolTip(
             "改了固件（.ino / .h）之后点这里：先 arduino-cli 生成 .ino.cpp（几分钟），"
@@ -167,8 +177,11 @@ class SimPage(QWidget):
             return
         self.howto_btn.setVisible(False)
 
+        # 卡内 /wp/1.gfr 一个文件两种用途：动态壁纸 / GIF 屏保。
+        # 不管背景页选的是静态还是动态，只要文件在就交给固件 —— 由 sleepOpts[0]
+        # （屏保模式）决定它当壁纸还是当屏保，否则静态模式下 GIF 屏保永远测不到。
         gfr = None
-        if self.state.bg_kind == "dynamic" and self.state.source_dir:
+        if self.state.source_dir:
             try:
                 cand = local_wallpaper_gfr(Path(self.state.source_dir))
                 if cand.is_file():
@@ -177,7 +190,8 @@ class SimPage(QWidget):
                 gfr = None
 
         tr("[预览] gfr=%s (%s)" % (gfr, "存在" if gfr else "无"))
-        cfg = {"layout": int(self.state.default_layout)}
+        cfg = {"layout": int(self.state.default_layout),
+               "saver": int(self.saver_combo.currentData() or 0)}
         tr("[预览] screen.start res=%s gfr=%s cfg=%s" % (res, gfr, cfg))
         ok = self.screen.start(res, gfr, cfg=cfg,
                               source_dir=getattr(self.state, "source_dir", "") or None)
@@ -198,6 +212,9 @@ class SimPage(QWidget):
         """
         if self.screen.running:
             self._start()
+
+    def _on_saver_changed(self, _idx: int) -> None:
+        self.refresh()
 
     def _apply_power(self) -> None:
         mode = int(self.power_combo.currentData() or 0)

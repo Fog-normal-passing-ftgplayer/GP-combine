@@ -13,6 +13,8 @@ from .app_config import SCREEN_RESOLUTIONS
 
 # 固件 GIF_MAX_FRAMES（esp32/esp32.ino）—— 超过这个帧数固件会直接拒绝播放
 FIRMWARE_MAX_FRAMES = 120
+# 固件读取 .gfr 的大小上限（esp32.ino 的 gifLoadFromFs）
+FIRMWARE_MAX_GFR_BYTES = 6 * 1024 * 1024
 
 
 def _rgb565(r: int, g: int, b: int) -> int:

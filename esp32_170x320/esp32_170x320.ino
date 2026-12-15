@@ -1884,6 +1884,7 @@ static uint8_t coachRingHead = 0, coachRingN = 0;
 static uint8_t coachShow[6];
 static uint8_t coachShowN = 0;
 static char coachBtn[2] = "";
+static char coachName[8] = "";
 static int coachFrames = 0;
 static uint8_t coachClean = 1;
 static unsigned long coachShowUntil = 0;
@@ -1896,34 +1897,73 @@ static void coachRecord(uint8_t d) {
   if (coachRingN < COACH_RING) coachRingN++;
 }
 
+static int dirCircle(uint8_t d) {
+  switch (d) {
+    case 0x01: return 0;  // ↑
+    case 0x09: return 1;  // ↗
+    case 0x08: return 2;  // →
+    case 0x0A: return 3;  // ↘
+    case 0x02: return 4;  // ↓
+    case 0x06: return 5;  // ↙
+    case 0x04: return 6;  // ←
+    case 0x05: return 7;  // ↖
+    default: return -1;
+  }
+}
+
 static void coachCheck(const char *btn) {
   if (!histOpts[7].value) return;
   unsigned long now = millis();
-  uint8_t newest[6]; int n = 0;
-  for (int k = 1; k <= coachRingN && k <= 6; k++) {
+  uint8_t newest[8]; int n = 0;
+  for (int k = 1; k <= coachRingN && k <= 8; k++) {
     int idx = (coachRingHead - k + COACH_RING) % COACH_RING;
-    if (now - coachRingMs[idx] > 600) break;
+    if (now - coachRingMs[idx] > 900) break;
     newest[n++] = coachRing[idx];
   }
   if (n < 3) return;
-  uint8_t s[6];
+  uint8_t s[8];
   for (int i = 0; i < n; i++) s[i] = newest[n - 1 - i];   // oldest -> newest
-  static const uint8_t P_QCF[3] = {0x02, 0x0A, 0x08};    // ↓ ↘ →
-  static const uint8_t P_QCB[3] = {0x02, 0x06, 0x04};    // ↓ ↙ ←
-  static const uint8_t P_DP[3]  = {0x08, 0x02, 0x0A};    // → ↓ ↘
-  static const uint8_t P_RDP[3] = {0x04, 0x02, 0x06};    // ← ↓ ↙
-  const uint8_t *pats[4] = {P_QCF, P_QCB, P_DP, P_RDP};
-  bool ok = false;
-  for (int p = 0; p < 4 && !ok; p++) {
-    ok = (s[n-3] == pats[p][0] && s[n-2] == pats[p][1] && s[n-1] == pats[p][2]);
+
+  // 指令表（数字表示法）：写在前面的先匹配（6246 比 624 长）
+  static const struct { uint8_t len; uint8_t d[4]; char name[6]; } P[] = {
+    {4, {0x08, 0x02, 0x04, 0x08}, "6246"},
+    {3, {0x02, 0x0A, 0x08}, "236"},
+    {3, {0x02, 0x06, 0x04}, "214"},
+    {3, {0x08, 0x02, 0x0A}, "623"},
+    {3, {0x08, 0x02, 0x08}, "623"},   // 626 也认作 623
+    {3, {0x04, 0x02, 0x08}, "426"},
+    {3, {0x08, 0x02, 0x04}, "624"},
+  };
+  const char *name = nullptr; int plen = 0;
+  for (unsigned pi = 0; pi < sizeof(P) / sizeof(P[0]) && !name; pi++) {
+    if (n < P[pi].len) continue;
+    bool ok = true;
+    for (int i = 0; i < P[pi].len; i++) {
+      if (s[n - P[pi].len + i] != P[pi].d[i]) { ok = false; break; }
+    }
+    if (ok) { name = P[pi].name; plen = P[pi].len; }
   }
-  if (!ok) return;
-  int firstIdx = (coachRingHead - 3 + COACH_RING) % COACH_RING;
+  if (!name) {
+    // 360：窗口内累计转过 6 格（270°）以上，方向不限
+    int total = 0;
+    for (int i = 1; i < n; i++) {
+      int a = dirCircle(s[i - 1]), b = dirCircle(s[i]);
+      if (a < 0 || b < 0) continue;
+      int d = (b - a + 8) % 8;
+      if (d > 4) d -= 8;
+      total += d;
+    }
+    if (total >= 6 || total <= -6) { name = "360"; plen = n; }
+    else return;
+  }
+  int firstIdx = (coachRingHead - plen + COACH_RING) % COACH_RING;
   coachFrames = (int)((now - coachRingMs[firstIdx]) * 60 / 1000);
-  coachShowN = 3;
-  for (int i = 0; i < 3; i++) coachShow[i] = s[n - 3 + i];
+  coachShowN = (uint8_t)(plen > 4 ? 4 : plen);
+  for (int i = 0; i < coachShowN; i++) coachShow[i] = s[n - coachShowN + i];
+  strncpy(coachName, name, sizeof(coachName) - 1);
+  coachName[sizeof(coachName) - 1] = 0;
   coachBtn[0] = btn[0]; coachBtn[1] = 0;
-  coachClean = (n == 3);
+  coachClean = (n == plen);
   coachShowUntil = millis() + 2500;
 }
 
@@ -1951,8 +1991,9 @@ static void drawCoachOverlay() {
   if (!histOpts[7].value) return;
   if (!coachShowUntil || millis() > coachShowUntil) return;
   uint16_t c = coachClean ? LAYOUT_HI : RGB565(255, 180, 80);
+  int nameLen = (int)strlen(coachName);
   // 底板：不透明深色，否则压在按键布局上看不清
-  int panelW = 30 + coachShowN * 22 + 8 + 8 + 14 + 44;   // 含帧数和 ! 标记
+  int panelW = 30 + coachShowN * 22 + 18 + 34 + nameLen * 8 + 16;
   lfbRect(8, 18, panelW, 26, RGB565(12, 16, 24));
   lfbRect(8, 18, panelW, 1, RGB565(60, 76, 100));
   int x = 16, y = 22;
@@ -1961,7 +2002,9 @@ static void drawCoachOverlay() {
   x += 18;
   char buf[16]; snprintf(buf, sizeof(buf), "%df", coachFrames);
   drawText(x + 6, y + 2, buf, c);
-  if (!coachClean) drawText(x + 44, y + 2, "!", RGB565(255, 120, 80));
+  x += 40;
+  drawText(x, y + 2, coachName, c);
+  if (!coachClean) drawText(x + nameLen * 8 + 6, y + 2, "!", RGB565(255, 120, 80));
 }
 
 void renderSub() {

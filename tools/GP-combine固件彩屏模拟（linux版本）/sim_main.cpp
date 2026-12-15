@@ -237,9 +237,9 @@ static void sendStatusFrame() {
     p[6] = 3;    // brightness
     p[7] = 1;    // staticColor
     p[8] = 100 & 0xFF; p[9] = 100 >> 8;    // chaseCycle
-    p[10] = 100 & 0xFF; p[11] = 100 >> 8;  // rainbowCycle
+    p[10] = 0; p[11] = 0;                  // Pico 版本 major/minor（仿真器没有真 Pico）
     p[12] = 1;                             // ledFlags
-    p[13] = 100 & 0xFF; p[14] = 100 >> 8;  // flowCycle
+    p[13] = 0; p[14] = 0;                  // Pico 版本 patch / flowCycle
     p[15] = 4150 & 0xFF; p[16] = 4150 >> 8;  // battMv
     p[17] = 0x03;                          // battFlags: 有效 + USB 供电
     uint16_t crc = 0xFFFF;

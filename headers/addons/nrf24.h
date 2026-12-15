@@ -35,6 +35,8 @@ public:
     writeReg(0x10, addr, 5);                // TX_ADDR
     writeReg(0x0A, addr, 5);                // RX_ADDR_P0 (auto-ack pipe)
     writeReg(0x11, NRF24_PAYLOAD);          // RX_PW_P0
+    writeReg(0x1C, 0x01);                   // DYNPD: pipe0 开动态载荷
+    writeReg(0x1D, 0x06);                   // FEATURE: EN_ACK_PAY | EN_DPL
     writeReg(0x07, NRF24_REG_STATUS_CLR);   // clear STATUS
     writeReg(0x00, NRF24_REG_CONFIG_RX);    // PWR_UP | PRIM_RX | 2字节CRC
     flushTx();                       // 上电/重 init 后 FIFO 里可能还留着残包
@@ -72,6 +74,15 @@ public:
     spi_read_blocking(_spi, 0, data, NRF24_PAYLOAD);
     gpio_put(_csn, 1);
     return true;
+  }
+
+  // 往 TX FIFO 里塞 ACK 载荷（pipe0）：下一个收到的包，其 ACK 会带上它
+  void writeAckPayload(const uint8_t *data, uint8_t len) {
+    gpio_put(_csn, 0);
+    uint8_t cmd = 0xA8; // W_ACK_PAYLOAD | pipe0
+    spi_write_blocking(_spi, &cmd, 1);
+    spi_write_blocking(_spi, data, len);
+    gpio_put(_csn, 1);
   }
 
   void startListening() {

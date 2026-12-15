@@ -168,7 +168,7 @@ static const char *resetReasonShort(const char *canonical) {
 // 就是直接踩内存。这里和那边的两个断言合起来把「只改一边」这条路堵死。
 static_assert(SCR_W == 320 && SCR_H == 170,
               "改屏幕尺寸必须同步 src/nes/InfoNES_System_ESP32.cpp 的 NES_OUT_W/H 和它的 lfb 断言");
-#define NUM_PAGES      7
+#define NUM_PAGES      8
 #define ICON_W         86
 #define ICON_X         ((SCR_W - ICON_W) / 2)
 #define ICON_Y         26
@@ -385,7 +385,7 @@ unsigned long bootAnimStart = 0;
 unsigned long bootFrameMs = 0;
 uint32_t bootRandState = 0x9E3779B9u;
 // menu page metadata: titles and icon index into ICONS[]
-static const char* const PAGE_TITLES[NUM_PAGES] = {"设置", "电池", "灯光", "背景", "休眠", "无线", "小游戏"};
+static const char* const PAGE_TITLES[NUM_PAGES] = {"设置", "电池", "灯光", "背景", "休眠", "无线", "小游戏", "关于"};
 
 static const char *const SAVER_NAMES[] = {"关闭", "雪花", "弹跳", "管道", "吐司",
                                           "MATRIX", "GIF"};
@@ -510,6 +510,7 @@ static SubPageDef subDefs[NUM_PAGES] = {
   {sleepSections, 1},     // 休眠
   {wlSections, 1},        // 无线
   {NULL, 0},              // 小游戏（按 A 进 ROM 列表，不走普通子页）
+  {NULL, 0},              // 关于（自定义页面）
 };
 int subSel = 0;
 // 图标菜单：同一屏里两级焦点（图标行 <-> 选项列表）
@@ -812,6 +813,14 @@ void iconWireless(int x, int y) { // radio waves
   drawArc(cx, cy, 28, -145, -35, ACC_SETTINGS);
 }
 
+void iconInfo(int x, int y) { // 关于：圆环 + i
+  int cx = x + 43, cy = y + 50;
+  drawRing(cx, cy, 30, colRing);
+  drawDisc(cx, cy - 14, 5, ACC_SETTINGS);
+  lfbRect(cx - 4, cy - 4, 9, 24, ACC_SETTINGS);
+}
+
+
 void iconGamepad(int x, int y) { // 手柄（小游戏）
   int cy = y + 46;
   int lx = x + 28, rx = x + 58;
@@ -834,6 +843,7 @@ void drawMenuIcon(int x, int y, int p) {
     case 4: iconMoon(x, y); break;
     case 5: iconWireless(x, y); break;
     case 6: iconGamepad(x, y); break;
+    case 7: iconInfo(x, y); break;
   }
 }
 
@@ -1777,6 +1787,22 @@ void drawMenuTabIcon(int idx, int cx, int cy, uint16_t c) {
       drawDisc(cx, cy, 5, c);
       drawDisc(cx + 4, cy - 2, 5, colBg);
       break;
+    case 5:                                  // 无线：点 + 两道弧
+      drawDisc(cx, cy + 4, 2, c);
+      drawArc(cx, cy + 4, 5, -145, -35, c);
+      drawArc(cx, cy + 4, 9, -145, -35, c);
+      break;
+    case 6:                                  // 小游戏：手柄
+      lfbRect(cx - 8, cy - 3, 16, 8, c);
+      lfbRect(cx - 8, cy - 5, 4, 4, c);
+      lfbRect(cx + 4, cy - 5, 4, 4, c);
+      lfbRect(cx - 5, cy - 1, 5, 2, c);
+      break;
+    case 7:                                  // 关于：圆 + i
+      drawRing(cx, cy, 9, c);
+      drawDisc(cx, cy - 4, 2, c);
+      lfbRect(cx - 1, cy - 1, 3, 8, c);
+      break;
     default:                                 // 无线：点 + 两道弧
       drawDisc(cx, cy + 4, 2, c);
       drawArc(cx, cy + 4, 5, -145, -35, c);
@@ -1822,10 +1848,40 @@ void drawMenuStrip() {
   drawCJKTextCentered(SCR_CX, SCR_H - 16, "左右选择  A进入  B返回", RGB565(120,132,150), 1);
 }
 
+// ---- 关于页：三处版本 ------------------------------------------------------
+#define GPC_FW_VERSION "0.2.0-combine"   // ESP32 侧固件（同步 CMakeLists 的 GIT_REPO_VERSION）
+static uint8_t picoVerMaj = 0, picoVerMin = 0, picoVerPat = 0;
+static bool picoVerOk = false;          // Pico 状态帧里带了版本（旧固件不带）
+static uint8_t rxVerMaj = 0, rxVerMin = 0, rxVerPat = 0;
+static bool rxVerOk = false;            // 接收器 ACK 载荷里带了版本
+
+void drawAboutPage() {
+  if (!histOpts[5].value) drawCJKTextCentered(SCR_CX, 5, "关于", colText, 1);
+  char buf[40];
+  int y = 26;
+  drawCJKText(12, y, "固件", colRing, 1);
+  drawText(84, y, GPC_FW_VERSION, colText);
+  y += 24;
+  drawCJKText(12, y, "Pico", colRing, 1);
+  if (picoVerOk) snprintf(buf, sizeof(buf), "%u.%u.%u", picoVerMaj, picoVerMin, picoVerPat);
+  else snprintf(buf, sizeof(buf), "--");
+  drawText(84, y, buf, colText);
+  y += 24;
+  drawCJKText(12, y, "接收器", colRing, 1);
+  if (rxVerOk) snprintf(buf, sizeof(buf), "%u.%u.%u", rxVerMaj, rxVerMin, rxVerPat);
+  else snprintf(buf, sizeof(buf), "--");
+  drawText(84, y, buf, colText);
+  drawCJKTextCentered(SCR_CX, SCR_H - 16, "B返回", RGB565(120, 132, 150), 1);
+}
+
 void renderSub() {
   drawMenuBg();
   if (histOpts[5].value) drawMenuTabsStrip();   // 图标菜单：每个子页都显示页签条
   SubPageDef &def = subDefs[subPage];
+  if (subPage == 7) { // 关于: 版本信息
+    drawAboutPage();
+    return;
+  }
   if (subPage == 1) { // 电池: custom status page
     if (!histOpts[5].value) drawCJKTextCentered(SCR_CX, 6, "电池", colText, 1);
     int pct = battPercent(stBattMv);
@@ -3150,6 +3206,9 @@ void onStatusFrame(uint8_t *payload, uint8_t len) {
     uint8_t ledFlags = payload[12];
     stBattMv = payload[15] | ((uint16_t)payload[16] << 8);
     stBattFlags = payload[17];
+    // Pico 版本：旧固件这三格是空槽（0），以此判断是否有效
+    picoVerMaj = payload[10]; picoVerMin = payload[11]; picoVerPat = payload[13];
+    picoVerOk = (picoVerMaj | picoVerMin | picoVerPat) != 0;
     // sync the gamepad menu values with the Pico's real config,
     // but never overwrite staged (unsaved) edits in the sub-menu
     bool editing = (view == VIEW_SUB && (subDirty || confirmOpen));
@@ -3229,6 +3288,14 @@ static void radioSendNow(bool tryLock = false) {
   uint32_t wrT0 = micros();
   bool sent = radio.writePacket(pkt);
   radioLastWriteUs = micros() - wrT0;
+  if (sent) {
+    // 接收器在 ACK 载荷里回版本号：major/minor/patch + 0xA5 标记
+    uint8_t ack[8];
+    if (radio.readAckPayload(ack, sizeof(ack)) && ack[3] == 0xA5) {
+      rxVerMaj = ack[0]; rxVerMin = ack[1]; rxVerPat = ack[2];
+      rxVerOk = true;
+    }
+  }
   static uint16_t arcSum = 0;
   static uint16_t arcN = 0;
   arcSum += radio.lastArc();

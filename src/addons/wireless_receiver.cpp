@@ -7,6 +7,8 @@
 #include "tusb.h"
 #include "hardware/spi.h"
 #include "hardware/gpio.h"
+#include "version.h"
+#include <cstdio>
 
 NRF24 radio;
 
@@ -23,6 +25,18 @@ static void rxNeoSetColor(uint8_t r, uint8_t g, uint8_t b) {
 
 bool WirelessReceiverAddon::available() {
     return WIRELESS_RECEIVER_ENABLED;
+}
+
+// 把接收器版本写进 ACK 载荷；ACK 发出后 FIFO 就空了，收到包要再补一次
+static void pushAckVersion() {
+    static uint8_t maj = 0, min = 0, pat = 0;
+    static bool parsed = false;
+    if (!parsed) {
+        parsed = true;
+        sscanf(GP2040VERSION, "%hhu.%hhu.%hhu", &maj, &min, &pat);
+    }
+    uint8_t ack[4] = {maj, min, pat, 0xA5};
+    radio.writeAckPayload(ack, sizeof(ack));
 }
 
 void WirelessReceiverAddon::setup() {
@@ -52,7 +66,9 @@ void WirelessReceiverAddon::setup() {
     // 而 RP2040 的 dcd_disconnect() 会读写还处于复位状态的 usb_hw（硬件置位/清零别名
     // 是读-改-写），总线会直接锁死 → 整机黑屏、USB 完全不出现。改到 preprocess() 里做。
     usbHidden = false;
-    radio.startListening();
+radio.startListening();
+    // ACK 载荷 = 接收器版本号（ESP32 的关于页用）：major/minor/patch + 0xA5 标记
+    pushAckVersion();
 
 #if WIRELESS_RX_RGB_LED_PIN >= 0
     // RP2040-Zero 板载 WS2812 状态灯（pio1 空闲）
@@ -201,6 +217,7 @@ void WirelessReceiverAddon::preprocess() {
     while (radio.readPacket(pkt)) {
         got = true;
         handlePacket(pkt);
+        pushAckVersion();   // ACK 载荷被上一个 ACK 用掉了，补一份给下个包
     }
     // 看门狗：长时间无包则重新初始化射频，自动恢复卡死
     uint32_t now = to_ms_since_boot(get_absolute_time());

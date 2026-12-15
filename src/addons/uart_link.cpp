@@ -11,6 +11,8 @@
 #include "pico/time.h"
 #include "hardware/sync.h"
 #include "CRC32.h"
+#include "version.h"
+#include <cstdio>
 #include "animationstation/animationstation.h"
 #include "drivermanager.h"
 #include "FlashPROM.h"
@@ -247,10 +249,18 @@ void UARTLinkAddon::sendStatusFrame(uint8_t socdMode, uint8_t dpadMode, uint8_t 
     frame[11] = ledColor;
     frame[12] = (uint8_t)(ledCycle & 0xFF);
     frame[13] = (uint8_t)(ledCycle >> 8);
-    frame[14] = 0; // 旧固件的 rainbowCycle 槽位，CE 已并入 baseCycleTime
-    frame[15] = 0;
+    // 版本号（ESP32 关于页用）：payload[10]/[11]/[13] = major/minor/patch
+    // 旧固件的这三格是空槽（0），ESP32 以全 0 判断"对端不带版本"
+    static uint8_t verMaj = 0, verMin = 0, verPat = 0;
+    static bool verParsed = false;
+    if (!verParsed) {
+        verParsed = true;
+        sscanf(GP2040VERSION, "%hhu.%hhu.%hhu", &verMaj, &verMin, &verPat);
+    }
+    frame[14] = verMaj;
+    frame[15] = verMin;
     frame[16] = ledFlags;
-    frame[17] = 0; // 旧固件的 flowCycle 槽位（CE 无“流水”特效）
+    frame[17] = verPat;
     frame[18] = 0;
     frame[19] = (uint8_t)(battMv & 0xFF);
     frame[20] = (uint8_t)(battMv >> 8);

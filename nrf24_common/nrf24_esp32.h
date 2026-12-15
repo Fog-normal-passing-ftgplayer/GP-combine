@@ -43,6 +43,8 @@ public:
     writeReg(0x10, addr, 5);                // TX_ADDR
     writeReg(0x0A, addr, 5);                // RX_ADDR_P0 (auto-ack pipe)
     writeReg(0x11, NRF24_PAYLOAD);          // RX_PW_P0
+    writeReg(0x1C, 0x01);                   // DYNPD: pipe0 开动态载荷（ACK 载荷需要）
+    writeReg(0x1D, 0x04);                   // FEATURE: EN_DPL
     writeReg(0x07, NRF24_REG_STATUS_CLR);   // clear STATUS
     writeReg(0x00, NRF24_REG_CONFIG_TX);    // PWR_UP + 2字节CRC
     flushTx();                       // 上一轮可能留下残包，上电不清干净会一路排队
@@ -89,6 +91,23 @@ public:
     _spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
     csLow(); _spi->transfer(0x61);   // R_RX_PAYLOAD
     for (int i = 0; i < NRF24_PAYLOAD; i++) data[i] = _spi->transfer(0);
+    csHigh(); _spi->endTransaction();
+    return true;
+  }
+
+  // 读 auto-ACK 里带的载荷（接收器回版本号）。要在 writePacket 成功后立刻调。
+  bool readAckPayload(uint8_t *data, uint8_t maxlen) {
+    uint8_t st = readReg(0x07);
+    if (!(st & 0x40) || (st & 0x0E) == 0x0E) return false;   // RX_DR + RX_P_NO 有效
+    writeReg(0x07, 0x40);                                     // 清 RX_DR
+    _spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    csLow(); _spi->transfer(0x60);                            // R_RX_PL_WID
+    uint8_t wid = _spi->transfer(0);
+    csHigh(); _spi->endTransaction();
+    if (wid == 0 || wid > maxlen) { flushRx(); return false; }
+    _spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+    csLow(); _spi->transfer(0x61);                            // R_RX_PAYLOAD
+    for (uint8_t i = 0; i < wid; i++) data[i] = _spi->transfer(0);
     csHigh(); _spi->endTransaction();
     return true;
   }

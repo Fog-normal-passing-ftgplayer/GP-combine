@@ -114,6 +114,23 @@ class LayoutCanvas(QWidget):
             return self.layout_data.cluster
         return []
 
+    # ---------- 输入历史导致的布局缩小（和固件 layoutScale 对齐）----------
+    def _hist_k(self) -> float:
+        return 0.78 if getattr(self, "hist_on", False) else 1.0
+
+    def _hist_center(self) -> tuple[float, float]:
+        # 固件：240 用 (120,70)，320 用 (SCR_CX, SCR_CY)
+        if self._lw == 240:
+            return (120.0, 70.0)
+        return (self._lw / 2.0, self._lh / 2.0)
+
+    def _to_unscaled(self, x: float, y: float) -> tuple[float, float]:
+        k = self._hist_k()
+        if k == 1.0:
+            return x, y
+        cx, cy = self._hist_center()
+        return cx + (x - cx) / k, cy + (y - cy) / k
+
     def _show_lever(self) -> bool:
         return self.layout_data.show_lever
 
@@ -159,9 +176,10 @@ class LayoutCanvas(QWidget):
                 self.update()
                 return
 
+        ux, uy = self._to_unscaled(x, y)
         for group, idx, b in reversed(self._all_buttons()):
             hit_r = max(8, b.r + 6)
-            if (x - b.x) ** 2 + (y - b.y) ** 2 <= hit_r ** 2:
+            if (ux - b.x) ** 2 + (uy - b.y) ** 2 <= hit_r ** 2:
                 self.sel_group, self.sel_index = group, idx
                 self._drag = (group, idx)
                 self.item_selected.emit(group, idx)
@@ -184,6 +202,7 @@ class LayoutCanvas(QWidget):
             return
         if group == GROUP_LEVER:
             lv = self.layout_data.lever
+            x, y = self._to_unscaled(x, y)
             margin = 2
             x = max(lv.ring + margin, min(self._lw - 1 - lv.ring - margin, x))
             low = max(lv.ring + margin, self._status_h + lv.ring)
@@ -196,6 +215,7 @@ class LayoutCanvas(QWidget):
         if idx >= len(items):
             return
         b = items[idx]
+        x, y = self._to_unscaled(x, y)
         x = max(b.r + 1, min(self._lw - 1 - b.r, x))
         low = max(b.r + 1, self._status_h + b.r)
         y = max(low, min(self._lh - 1 - b.r, y))
@@ -233,6 +253,13 @@ class LayoutCanvas(QWidget):
 
         self._draw_status(painter)
 
+        k = self._hist_k()
+        if k != 1.0:
+            hcx, hcy = self._hist_center()
+            painter.save()
+            painter.translate(hcx, hcy)
+            painter.scale(k, k)
+            painter.translate(-hcx, -hcy)
         if self._show_lever():
             self._draw_lever(painter)
         for group, idx, b in self._all_buttons():
@@ -244,6 +271,8 @@ class LayoutCanvas(QWidget):
             painter.setPen(QPen(QColor(255, 255, 255), 1, Qt.PenStyle.DashLine))
             painter.drawEllipse(lv.x - lv.ring - 2, lv.y - lv.ring - 2,
                                 (lv.ring + 2) * 2, (lv.ring + 2) * 2)
+        if k != 1.0:
+            painter.restore()
         painter.restore()
 
     def _draw_status(self, painter: QPainter) -> None:

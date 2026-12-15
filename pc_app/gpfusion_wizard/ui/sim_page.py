@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QLabel,
@@ -106,6 +107,22 @@ class SimPage(QWidget):
             "其它值 + 卡里有 1.gfr = 动态壁纸。")
         self.saver_combo.currentIndexChanged.connect(self._on_saver_changed)
         row.addWidget(self.saver_combo)
+        row.addWidget(QLabel("  布局"))
+        self.layout_combo = QComboBox()
+        for _i, _name in enumerate(("街机", "HITBOX", "WASD", "自定义")):
+            self.layout_combo.addItem(_name, _i)
+        try:
+            self.layout_combo.setCurrentIndex(max(0, min(3, int(self.state.default_layout))))
+        except Exception:  # noqa: BLE001
+            pass
+        self.layout_combo.setToolTip(
+            "对应固件 显示>按键布局。编辑页改的是自定义布局，这里要选「自定义」才能看到它。")
+        self.layout_combo.currentIndexChanged.connect(self._on_layout_changed)
+        row.addWidget(self.layout_combo)
+        self.hist_check = QCheckBox("输入历史")
+        self.hist_check.setToolTip("打开后布局缩到 0.78（和固件一样），底部显示输入记录")
+        self.hist_check.toggled.connect(self._on_hist_changed)
+        row.addWidget(self.hist_check)
         self.build_btn = QPushButton("编译固件并重启预览")
         self.build_btn.setToolTip(
             "改了固件（.ino / .h）之后点这里：先 arduino-cli 生成 .ino.cpp（几分钟），"
@@ -190,8 +207,9 @@ class SimPage(QWidget):
                 gfr = None
 
         tr("[预览] gfr=%s (%s)" % (gfr, "存在" if gfr else "无"))
-        cfg = {"layout": int(self.state.default_layout),
-               "saver": int(self.saver_combo.currentData() or 0)}
+        cfg = {"layout": int(self.layout_combo.currentData() or 0),
+               "saver": int(self.saver_combo.currentData() or 0),
+               "hist": 1 if self.hist_check.isChecked() else 0}
         tr("[预览] screen.start res=%s gfr=%s cfg=%s" % (res, gfr, cfg))
         ok = self.screen.start(res, gfr, cfg=cfg,
                               source_dir=getattr(self.state, "source_dir", "") or None)
@@ -214,6 +232,12 @@ class SimPage(QWidget):
             self._start()
 
     def _on_saver_changed(self, _idx: int) -> None:
+        self.refresh()
+
+    def _on_layout_changed(self, _idx: int) -> None:
+        self.refresh()
+
+    def _on_hist_changed(self, _checked: bool) -> None:
         self.refresh()
 
     def _apply_power(self) -> None:

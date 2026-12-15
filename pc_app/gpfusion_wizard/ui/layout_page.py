@@ -119,6 +119,13 @@ class LayoutPage(QWidget):
         self.lever_scale_check = QCheckBox("同时缩放摇杆")
         self.lever_scale_check.setChecked(True)
         toolbar.addWidget(self.lever_scale_check)
+        toolbar.addSpacing(12)
+        self.hist_check = QCheckBox("输入历史（按键缩小 0.78）")
+        self.hist_check.setToolTip(
+            "机内 设置>显示>输入历史 打开后，固件会把整个按键布局缩到 0.78 给"
+            "底部的输入记录让位。勾上这个，画布就和真机/仿真器一致。")
+        self.hist_check.toggled.connect(self._on_hist_toggled)
+        toolbar.addWidget(self.hist_check)
         toolbar.addStretch(1)
         self.reset_btn = QPushButton("恢复默认")
         self.reset_btn.clicked.connect(self.reset_defaults)
@@ -315,6 +322,10 @@ class LayoutPage(QWidget):
         if idx >= 0:
             combo.setCurrentIndex(idx)
         combo.blockSignals(False)
+
+    def _on_hist_toggled(self, checked: bool) -> None:
+        self.canvas.hist_on = bool(checked)
+        self.canvas.update()
 
     def _on_lever_toggled(self, checked: bool) -> None:
         self._layout().show_lever = checked

@@ -445,11 +445,12 @@ static MenuOpt histOpts[] = {
   {"菜单滑入", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
   {"图标菜单", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
   {"放大输入历史", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
+  {"指令教练", OPT_BOOL, 0, 0, 1, 1, NULL, 0, ""},
 };
 
 static MenuSection settingsSections[] = {
   {"手柄", gpOpts, 8},
-  {"显示", histOpts, 7},
+  {"显示", histOpts, 8},
   {"系统", sysOpts, 3},
 };
 static MenuSection sleepSections[] = {
@@ -1874,6 +1875,95 @@ void drawAboutPage() {
   drawCJKTextCentered(SCR_CX, SCR_H - 16, "B返回", RGB565(120, 132, 150), 1);
 }
 
+// ---- 指令教练（Motion Coach）----------------------------------------------
+// 记录方向变化，按键按下时匹配常见搓招，给出帧数和"干净度"。
+#define COACH_RING 16
+static uint8_t coachRing[COACH_RING];
+static unsigned long coachRingMs[COACH_RING];
+static uint8_t coachRingHead = 0, coachRingN = 0;
+static uint8_t coachShow[6];
+static uint8_t coachShowN = 0;
+static char coachBtn[2] = "";
+static int coachFrames = 0;
+static uint8_t coachClean = 1;
+static unsigned long coachShowUntil = 0;
+
+static void coachRecord(uint8_t d) {
+  if (!histOpts[7].value) return;
+  coachRing[coachRingHead] = d;
+  coachRingMs[coachRingHead] = millis();
+  coachRingHead = (coachRingHead + 1) % COACH_RING;
+  if (coachRingN < COACH_RING) coachRingN++;
+}
+
+static void coachCheck(const char *btn) {
+  if (!histOpts[7].value) return;
+  unsigned long now = millis();
+  uint8_t newest[6]; int n = 0;
+  for (int k = 1; k <= coachRingN && k <= 6; k++) {
+    int idx = (coachRingHead - k + COACH_RING) % COACH_RING;
+    if (now - coachRingMs[idx] > 600) break;
+    newest[n++] = coachRing[idx];
+  }
+  if (n < 3) return;
+  uint8_t s[6];
+  for (int i = 0; i < n; i++) s[i] = newest[n - 1 - i];   // oldest -> newest
+  static const uint8_t P_QCF[3] = {0x02, 0x0A, 0x08};    // ↓ ↘ →
+  static const uint8_t P_QCB[3] = {0x02, 0x06, 0x04};    // ↓ ↙ ←
+  static const uint8_t P_DP[3]  = {0x08, 0x02, 0x0A};    // → ↓ ↘
+  static const uint8_t P_RDP[3] = {0x04, 0x02, 0x06};    // ← ↓ ↙
+  const uint8_t *pats[4] = {P_QCF, P_QCB, P_DP, P_RDP};
+  bool ok = false;
+  for (int p = 0; p < 4 && !ok; p++) {
+    ok = (s[n-3] == pats[p][0] && s[n-2] == pats[p][1] && s[n-1] == pats[p][2]);
+  }
+  if (!ok) return;
+  int firstIdx = (coachRingHead - 3 + COACH_RING) % COACH_RING;
+  coachFrames = (int)((now - coachRingMs[firstIdx]) * 60 / 1000);
+  coachShowN = 3;
+  for (int i = 0; i < 3; i++) coachShow[i] = s[n - 3 + i];
+  coachBtn[0] = btn[0]; coachBtn[1] = 0;
+  coachClean = (n == 3);
+  coachShowUntil = millis() + 2500;
+}
+
+static void drawSmallArrow(int cx, int cy, uint8_t d, uint16_t c) {
+  if (d == 0x01) { fillTriangle(cx, cy - 7, cx - 5, cy, cx + 5, cy, c); lfbRect(cx - 2, cy, 4, 6, c); }
+  else if (d == 0x02) { fillTriangle(cx, cy + 7, cx - 5, cy, cx + 5, cy, c); lfbRect(cx - 2, cy - 6, 4, 6, c); }
+  else if (d == 0x04) { fillTriangle(cx - 7, cy, cx, cy - 5, cx, cy + 5, c); lfbRect(cx, cy - 2, 6, 4, c); }
+  else if (d == 0x08) { fillTriangle(cx + 7, cy, cx, cy - 5, cx, cy + 5, c); lfbRect(cx - 6, cy - 2, 6, 4, c); }
+  else if (d == 0x0A) { // ↘
+    fillTriangle(cx + 6, cy + 6, cx + 1, cy + 3, cx + 3, cy + 1, c);
+    drawLine(cx - 5, cy - 5, cx + 2, cy + 2, c);
+  } else if (d == 0x06) { // ↙
+    fillTriangle(cx - 6, cy + 6, cx - 1, cy + 3, cx - 3, cy + 1, c);
+    drawLine(cx + 5, cy - 5, cx - 2, cy + 2, c);
+  } else if (d == 0x09) { // ↗
+    fillTriangle(cx + 6, cy - 6, cx + 1, cy - 3, cx + 3, cy - 1, c);
+    drawLine(cx - 5, cy + 5, cx + 2, cy - 2, c);
+  } else if (d == 0x05) { // ↖
+    fillTriangle(cx - 6, cy - 6, cx - 1, cy - 3, cx - 3, cy - 1, c);
+    drawLine(cx + 5, cy + 5, cx - 2, cy - 2, c);
+  }
+}
+
+static void drawCoachOverlay() {
+  if (!histOpts[7].value) return;
+  if (!coachShowUntil || millis() > coachShowUntil) return;
+  uint16_t c = coachClean ? LAYOUT_HI : RGB565(255, 180, 80);
+  // 底板：不透明深色，否则压在按键布局上看不清
+  int panelW = 30 + coachShowN * 22 + 8 + 8 + 14 + 44;   // 含帧数和 ! 标记
+  lfbRect(8, 18, panelW, 26, RGB565(12, 16, 24));
+  lfbRect(8, 18, panelW, 1, RGB565(60, 76, 100));
+  int x = 16, y = 22;
+  for (int i = 0; i < coachShowN; i++) { drawSmallArrow(x + 8, y + 9, coachShow[i], c); x += 22; }
+  drawText(x + 2, y + 2, coachBtn, c);
+  x += 18;
+  char buf[16]; snprintf(buf, sizeof(buf), "%df", coachFrames);
+  drawText(x + 6, y + 2, buf, c);
+  if (!coachClean) drawText(x + 44, y + 2, "!", RGB565(255, 120, 80));
+}
+
 void renderSub() {
   drawMenuBg();
   if (histOpts[5].value) drawMenuTabsStrip();   // 图标菜单：每个子页都显示页签条
@@ -2260,6 +2350,7 @@ void saveConfigFile() {
   f.printf("lock=%d\n", gpOpts[7].value);
   f.printf("mslide=%d\n", histOpts[4].value);
   f.printf("icmenu=%d\n", histOpts[5].value);
+  f.printf("coach=%d\n", histOpts[7].value);
   f.printf("bighist=%d\n", histOpts[6].value);
   f.flush();
   f.close();
@@ -2293,6 +2384,7 @@ void loadConfigFile() {
     else if (k == "lock") gpOpts[7].value = constrain(v, 0, 1);
     else if (k == "mslide") histOpts[4].value = constrain(v, 0, 1);
     else if (k == "icmenu") histOpts[5].value = constrain(v, 0, 1);
+    else if (k == "coach") histOpts[7].value = constrain(v, 0, 1);
     else if (k == "bighist") histOpts[6].value = constrain(v, 0, 1);
   }
   f.close();
@@ -2386,6 +2478,7 @@ void renderScene(int16_t outX, int16_t inX) {
     drawStatusBar();
     if (!histOpts[6].value) drawButtonLayout();   // 放大输入历史：隐藏布局让位
     drawInputHistory();
+    drawCoachOverlay();
   } else if (view == VIEW_SUB) {
     renderSub();
   } else if (view == VIEW_EASTER) {
@@ -2850,6 +2943,12 @@ void onInputFrame(uint8_t *payload, uint8_t len) {
       return;
     }
 
+    // 必须比较整个方向状态：↘→→ 只是松开一个位，dEdge 是 0，只认按下边沿会漏
+    if (dpad && dpad != lastDpad) coachRecord(dpad);
+    if (bEdge & 0x0001) coachCheck("A");
+    if (bEdge & 0x0002) coachCheck("B");
+    if (bEdge & 0x0004) coachCheck("X");
+    if (bEdge & 0x0008) coachCheck("Y");
     // record input history edges
     if (dEdge & 0x01) pushHist("U");
     if (dEdge & 0x02) pushHist("D");

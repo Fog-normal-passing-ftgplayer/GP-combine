@@ -1911,6 +1911,24 @@ static int dirCircle(uint8_t d) {
   }
 }
 
+// 放宽匹配：从后往前对，允许跳过"两端之间的那个斜向"和 neutral（5）
+static bool coachMatch(const uint8_t *pat, uint8_t plen, const uint8_t *s, int n, int *firstIdx) {
+  int i = plen - 1, j = n - 1;
+  while (i >= 0 && j >= 0) {
+    uint8_t c = s[j];
+    if (c == pat[i]) { i--; j--; continue; }
+    // 斜向 = 当前要匹配的 pat[i] 和"下一个已匹配的" pat[i+1] 之间的对角
+    if (i + 1 < plen) {
+      uint8_t diag = pat[i] | pat[i + 1];
+      if (diag != pat[i] && diag != pat[i + 1] && c == diag) { j--; continue; }
+    }
+    break;
+  }
+  if (i >= 0) return false;
+  *firstIdx = j + 1;   // s 里最老的那个"被匹配到"的下标
+  return true;
+}
+
 static void coachCheck(const char *btn) {
   if (!histOpts[7].value) return;
   unsigned long now = millis();
@@ -1924,26 +1942,36 @@ static void coachCheck(const char *btn) {
   uint8_t s[8];
   for (int i = 0; i < n; i++) s[i] = newest[n - 1 - i];   // oldest -> newest
 
-  // 指令表（数字表示法）：写在前面的先匹配（6246 比 624 长）
-  static const struct { uint8_t len; uint8_t d[4]; char name[6]; } P[] = {
-    {4, {0x08, 0x02, 0x04, 0x08}, "6246"},
-    {3, {0x02, 0x0A, 0x08}, "236"},
-    {3, {0x02, 0x06, 0x04}, "214"},
-    {3, {0x08, 0x02, 0x0A}, "623"},
-    {3, {0x08, 0x02, 0x08}, "623"},   // 626 也认作 623
-    {3, {0x04, 0x02, 0x08}, "426"},
-    {3, {0x08, 0x02, 0x04}, "624"},
+  static const uint8_t CP6246[4] = {0x08, 0x02, 0x04, 0x08};
+  static const uint8_t CP236[3]  = {0x02, 0x0A, 0x08};
+  static const uint8_t CP214[3]  = {0x02, 0x06, 0x04};
+  static const uint8_t CP623[3]  = {0x08, 0x02, 0x0A};
+  static const uint8_t CP626[3]  = {0x08, 0x02, 0x08};   // 626 也算 623
+  static const uint8_t CP426[3]  = {0x04, 0x02, 0x08};
+  static const uint8_t CP624[3]  = {0x08, 0x02, 0x04};
+  struct Pat { const uint8_t *d; uint8_t len; const char *name; };
+  static const Pat P[] = {
+    {CP6246, 4, "6246"}, {CP236, 3, "236"}, {CP214, 3, "214"},
+    {CP623, 3, "623"}, {CP626, 3, "623"}, {CP426, 3, "426"}, {CP624, 3, "624"},
   };
-  const char *name = nullptr; int plen = 0;
-  for (unsigned pi = 0; pi < sizeof(P) / sizeof(P[0]) && !name; pi++) {
+  // 多个指令都能匹配时，选"吃掉最多输入"的那个（firstIdx 最小）：
+  // 63214 既能匹配末尾的 214，也能整个匹配 624，应当报 624
+  const Pat *hit = nullptr; int bestFirst = 999;
+  for (unsigned pi = 0; pi < sizeof(P) / sizeof(P[0]); pi++) {
     if (n < P[pi].len) continue;
-    bool ok = true;
-    for (int i = 0; i < P[pi].len; i++) {
-      if (s[n - P[pi].len + i] != P[pi].d[i]) { ok = false; break; }
+    int fi = 999;
+    if (!coachMatch(P[pi].d, P[pi].len, s, n, &fi)) continue;
+    if (fi < bestFirst || (fi == bestFirst && hit && P[pi].len > hit->len)) {
+      bestFirst = fi; hit = &P[pi];
     }
-    if (ok) { name = P[pi].name; plen = P[pi].len; }
   }
-  if (!name) {
+  int firstIdx = (bestFirst == 999) ? 0 : bestFirst;
+  const char *name = nullptr; int plen = 0;
+  if (hit) {
+    name = hit->name; plen = hit->len;
+    coachShowN = hit->len;
+    for (int i = 0; i < hit->len; i++) coachShow[i] = hit->d[i];
+  } else {
     // 360：窗口内累计转过 6 格（270°）以上，方向不限
     int total = 0;
     for (int i = 1; i < n; i++) {
@@ -1953,17 +1981,19 @@ static void coachCheck(const char *btn) {
       if (d > 4) d -= 8;
       total += d;
     }
-    if (total >= 6 || total <= -6) { name = "360"; plen = n; }
-    else return;
+    if (total >= 6 || total <= -6) {
+      name = "360"; plen = n;
+      coachShowN = (uint8_t)(n > 4 ? 4 : n);
+      for (int i = 0; i < coachShowN; i++) coachShow[i] = s[n - coachShowN + i];
+      firstIdx = 0;
+    } else return;
   }
-  int firstIdx = (coachRingHead - plen + COACH_RING) % COACH_RING;
-  coachFrames = (int)((now - coachRingMs[firstIdx]) * 60 / 1000);
-  coachShowN = (uint8_t)(plen > 4 ? 4 : plen);
-  for (int i = 0; i < coachShowN; i++) coachShow[i] = s[n - coachShowN + i];
+  int ringIdx = (coachRingHead - n + firstIdx + COACH_RING * 2) % COACH_RING;
+  coachFrames = (int)((now - coachRingMs[ringIdx]) * 60 / 1000);
   strncpy(coachName, name, sizeof(coachName) - 1);
   coachName[sizeof(coachName) - 1] = 0;
   coachBtn[0] = btn[0]; coachBtn[1] = 0;
-  coachClean = (n == plen);
+  coachClean = (firstIdx == 0);   // 窗口里没有多余的更早输入
   coachShowUntil = millis() + 2500;
 }
 

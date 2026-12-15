@@ -1544,7 +1544,7 @@ void drawMenuStrip() {
 }
 
 // ---- 关于页：三处版本 ------------------------------------------------------
-#define GPC_FW_VERSION "0.2.0-combine"   // ESP32 侧固件（同步 CMakeLists 的 GIT_REPO_VERSION）
+#define GPC_FW_VERSION "0.1.4"   // ESP32 侧固件（同步 CMakeLists 的 GIT_REPO_VERSION）
 static uint8_t picoVerMaj = 0, picoVerMin = 0, picoVerPat = 0;
 static bool picoVerOk = false;          // Pico 状态帧里带了版本（旧固件不带）
 static uint8_t rxVerMaj = 0, rxVerMin = 0, rxVerPat = 0;

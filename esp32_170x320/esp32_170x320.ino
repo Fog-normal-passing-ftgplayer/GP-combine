@@ -1256,7 +1256,10 @@ bool gifFrameTick() {
   return changed;
 }
 
-bool gifDrawCurrent() {
+// 动态壁纸的透明度档位：和静态背景完全同一套（25/40/55/70/85%）
+static const uint8_t BG_ALPHA_RT[5] = {64, 102, 140, 178, 217};
+
+bool gifDrawCurrent(bool translucent) {
   if (!gifReady) return false;
   int off = (int)gifOffsets[gifIdx];
   int end = (gifIdx + 1 < gifFrames) ? (int)gifOffsets[gifIdx + 1] : (int)gifDataSize;
@@ -1268,6 +1271,14 @@ bool gifDrawCurrent() {
     if (i >= (int)gifDataSize) break;
     uint8_t idx = gifData[i++];
     uint16_t c = (idx < gifPalSize) ? gifPalette[idx] : 0;
+    uint8_t a = translucent ? BG_ALPHA_RT[constrain(bgOpts[0].value, 0, 4)] : 255;
+    if (a != 255) {
+      // 和底色 (21,27,39) 按档位混合，公式与静态背景的 drawBackground 一致
+      int r = ((c >> 11) & 0x1F) * a + 2 * (255 - a);
+      int g = ((c >> 5) & 0x3F) * a + 6 * (255 - a);
+      int b = (c & 0x1F) * a + 4 * (255 - a);
+      c = (uint16_t)(((r >> 8) << 11) | ((g >> 8) << 5) | (b >> 8));
+    }
     while (run--) {
       if (x < gifW && y < gifH) lfbSet(x, y, c);
       if (++x >= gifW) { x = 0; y++; }
@@ -1278,7 +1289,7 @@ bool gifDrawCurrent() {
 
 void drawSaverGif() {
   gifFrameTick();
-  if (!gifDrawCurrent()) lfbFill(colBg);
+  if (!gifDrawCurrent(false)) lfbFill(colBg);
 }
 
 void renderSaver() {
@@ -2315,7 +2326,7 @@ void renderScene(int16_t outX, int16_t inX) {
   if (saverActive) {
     renderSaver();
   } else if (view == VIEW_LAYOUT) {
-    if (!gifDrawCurrent()) drawBackground(bgOpts[0].value);  // 无 GIF 时回退静态背景
+    if (!gifDrawCurrent(true)) drawBackground(bgOpts[0].value);  // 无 GIF 时回退静态背景
     drawStatusBar();
     if (!histOpts[6].value) drawButtonLayout();   // 放大输入历史：隐藏布局让位
     drawInputHistory();

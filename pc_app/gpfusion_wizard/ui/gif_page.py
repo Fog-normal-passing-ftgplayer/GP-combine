@@ -22,7 +22,7 @@ from ..app_config import (
     local_wallpaper_gfr,
     screen_dims,
 )
-from ..gif_convert import generate_gif_gfr
+from ..gif_convert import FIRMWARE_MAX_FRAMES, generate_gif_gfr
 from ..jobs import JobRunner
 from ..wallpaper_fs import flash_fs_cmd, stage_fs_image
 from ..wizard_state import WizardState
@@ -184,9 +184,22 @@ class GifPage(QWidget):
             gfr, gf, gb = generate_gif_gfr(
                 self.state.gif_src, gfr,
                 self.MODES[self.mode_combo.currentIndex()][0],
+                max_frames=FIRMWARE_MAX_FRAMES,
                 palette_size=int(self.palette_combo.currentData()),
                 size=screen_dims(res),
             )
+            # 源 GIF 帧数超过固件上限时明确提醒（旧版是静默截断，看不出丢了帧）
+            n_src = 0
+            try:
+                with Image.open(self.state.gif_src) as im:
+                    n_src = getattr(im, "n_frames", 1)
+            except Exception:  # noqa: BLE001
+                n_src = 0
+            trunc = ""
+            if n_src > FIRMWARE_MAX_FRAMES:
+                trunc = ("\n⚠ 源 GIF 共 %d 帧，固件上限 %d 帧，已截断到前 %d 帧"
+                         "（动画循环处会看到跳变）。"
+                         % (n_src, FIRMWARE_MAX_FRAMES, FIRMWARE_MAX_FRAMES))
             removed = ""
             if hdr.exists():
                 hdr.unlink()          # 清掉旧版本残留的内嵌 GIF，省 app 空间
@@ -200,8 +213,8 @@ class GifPage(QWidget):
                        "在设备菜单「休眠 → 屏保模式」选「GIF」即可当 GIF 屏保"
                        "（主界面保持静态背景）%s；用「整机重刷」写入设备生效。"
                        % (gfr, gf, gb // 1024, removed))
-            self.status.setText(msg)
-            self.status.setStyleSheet("color: #64E0A0;")
+            self.status.setText(msg + trunc)
+            self.status.setStyleSheet("color: #FFB454;" if trunc else "color: #64E0A0;")
             self.changed.emit()
         except Exception as exc:  # noqa: BLE001
             self.status.setText("生成失败：%s" % exc)

@@ -11,6 +11,9 @@ from PIL import Image
 
 from .app_config import SCREEN_RESOLUTIONS
 
+# 固件 GIF_MAX_FRAMES（esp32/esp32.ino）—— 超过这个帧数固件会直接拒绝播放
+FIRMWARE_MAX_FRAMES = 120
+
 
 def _rgb565(r: int, g: int, b: int) -> int:
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
@@ -19,7 +22,7 @@ def _rgb565(r: int, g: int, b: int) -> int:
 def load_gif_frames(
     src: str | Path,
     mode: str = "cover",
-    max_frames: int = 60,
+    max_frames: int = FIRMWARE_MAX_FRAMES,
     size: tuple[int, int] | None = None,
 ):
     """读取 GIF，返回 [(PIL帧, 延时ms), ...]（已缩放到目标分辨率）。"""
@@ -90,7 +93,7 @@ def rle_encode_indices(indices: list[int]) -> list[int]:
 def build_gif_payload(
     src: str | Path,
     mode: str = "cover",
-    max_frames: int = 60,
+    max_frames: int = FIRMWARE_MAX_FRAMES,
     palette_size: int = 16,
     size: tuple[int, int] | None = None,
 ) -> tuple[int, int, int, list[int], list[int], list[list[int]]]:
@@ -116,7 +119,7 @@ def generate_gif_gfr(
     src: str | Path,
     out_path: str | Path,
     mode: str = "cover",
-    max_frames: int = 60,
+    max_frames: int = FIRMWARE_MAX_FRAMES,
     palette_size: int = 16,
     size: tuple[int, int] | None = None,
 ) -> tuple[Path, int, int]:
@@ -155,7 +158,7 @@ def generate_gif_header(
     src: str | Path,
     out_path: str | Path,
     mode: str = "cover",
-    max_frames: int = 60,
+    max_frames: int = FIRMWARE_MAX_FRAMES,
     palette_size: int = 16,
     size: tuple[int, int] | None = None,
 ) -> tuple[Path, int, int]:

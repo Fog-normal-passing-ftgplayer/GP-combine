@@ -249,7 +249,7 @@ static unsigned long lastLockSent = 0;   // 锁键帧周期性重发用
 static inline uint16_t layoutRingColor() { return compLock ? LAYOUT_LOCK_RING : LAYOUT_RING; }
 static inline uint16_t layoutHiColor()   { return compLock ? LAYOUT_LOCK_HI   : LAYOUT_HI; }
 
-#define FONT_SCALE     2
+#define FONT_SCALE     1
 #define ACC_SETTINGS   RGB565(80,200,255)
 #define ACC_BATTERY    RGB565(80,220,120)
 #define ACC_LIGHT      RGB565(255,200,60)
@@ -632,8 +632,8 @@ void drawCJKText(int x, int y, const char *s, uint16_t color, int scale) {
   while (*s) {
     uint8_t c = (uint8_t)*s;
     if (c < 0x80) {
-      drawChar(x, y + (16 * scale - 5 * FONT_SCALE) / 2, (char)c, color);
-      x += 4 * FONT_SCALE;
+      drawChar(x, y + (16 * scale - ASCII_H * FONT_SCALE) / 2, (char)c, color);
+      x += ASCII_ADV * FONT_SCALE;
       s++;
       continue;
     }
@@ -658,7 +658,7 @@ int cjkTextWidth(const char *s, int scale) {
   int w = 0;
   while (*s) {
     uint8_t c = (uint8_t)*s;
-    if (c < 0x80) { w += 4 * FONT_SCALE; s++; }
+    if (c < 0x80) { w += ASCII_ADV * FONT_SCALE; s++; }
     else if ((c & 0xE0) == 0xC0) { w += 16 * scale; s += 2; }
     else if ((c & 0xF0) == 0xE0) { w += 16 * scale; s += 3; }
     else s++;
@@ -844,12 +844,11 @@ void lfbThumbs(int active) {
 
 // ---- text (3x5 font, scaled FONT_SCALE x) ----
 void drawChar(int x, int y, char c, uint16_t color) {
-  const uint8_t *g = FONT3X5[fontIndex(c)];
-  for (int row = 0; row < 5; row++) {
+  const uint8_t *g = fontGlyph(c);
+  for (int row = 0; row < ASCII_H; row++) {
     uint8_t bits = g[row];
-    for (int col = 0; col < 3; col++) {
-      // glyphs are stored with bit 2 = leftmost column
-      if (bits & (1 << (2 - col))) {
+    for (int col = 0; col < ASCII_W; col++) {
+      if (bits & (0x80 >> (col & 7))) {
         for (int dy = 0; dy < FONT_SCALE; dy++)
           for (int dx = 0; dx < FONT_SCALE; dx++)
             lfbSet(x + col * FONT_SCALE + dx, y + row * FONT_SCALE + dy, color);
@@ -861,26 +860,26 @@ void drawChar(int x, int y, char c, uint16_t color) {
 void drawText(int x, int y, const char *s, uint16_t color) {
   while (*s) {
     drawChar(x, y, *s++, color);
-    x += 4 * FONT_SCALE;
+    x += ASCII_ADV * FONT_SCALE;
   }
 }
 
 void drawTextCentered(int cx, int cy, const char *s, uint16_t color) {
-  int w = (int)strlen(s) * 4 * FONT_SCALE - FONT_SCALE;
-  drawText(cx - w / 2, cy - FONT_SCALE * 5 / 2 + 1, s, color);
+  int w = (int)strlen(s) * ASCII_ADV * FONT_SCALE - (ASCII_ADV - ASCII_W) * FONT_SCALE;
+  drawText(cx - w / 2, cy - ASCII_H * FONT_SCALE / 2 + 1, s, color);
 }
 
 // ASCII text at an arbitrary pixel scale (for big numbers)
 void drawTextBig(int x, int y, const char *s, uint16_t color, int scale) {
   while (*s) {
-    const uint8_t *g = FONT3X5[fontIndex(*s)];
-    for (int row = 0; row < 5; row++)
-      for (int col = 0; col < 3; col++)
-        if (g[row] & (1 << (2 - col)))
+    const uint8_t *g = fontGlyph(*s);
+    for (int row = 0; row < ASCII_H; row++)
+      for (int col = 0; col < ASCII_W; col++)
+        if (g[row] & (0x80 >> (col & 7)))
           for (int dy = 0; dy < scale; dy++)
             for (int dx = 0; dx < scale; dx++)
               lfbSet(x + col * scale + dx, y + row * scale + dy, color);
-    x += 4 * scale;
+    x += ASCII_ADV * scale;
     s++;
   }
 }
@@ -1659,7 +1658,7 @@ void drawBigInput(const char *lab) {
     }
   } else {
     const int sc = 6;
-    int w = (int)strlen(lab) * 4 * sc - sc;
+    int w = (int)strlen(lab) * ASCII_ADV * sc - (ASCII_ADV - ASCII_W) * sc;
     drawTextBig(cx - w / 2, cy - 5 * sc / 2, lab, c, sc);
   }
 }
@@ -1676,7 +1675,7 @@ void drawInputHistory() {
     int idx = (histHead - histCount + i + HIST_MAX) % HIST_MAX; // oldest first
     bool newest = (i == histCount - 1);
     drawTextBig(x, SCR_H - 10, histLabels[idx], newest ? LAYOUT_HI : RGB565(130,140,155), 1);
-    x += (int)strlen(histLabels[idx]) * 4 + 6;
+    x += (int)strlen(histLabels[idx]) * ASCII_ADV * FONT_SCALE + 6;
     if (x > SCR_W - 8) break;
   }
 }

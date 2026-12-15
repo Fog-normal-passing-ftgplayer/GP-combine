@@ -718,7 +718,8 @@ void fillTriangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c) {
   float dx02 = (y2 > y0) ? (float)(x2 - x0) / (y2 - y0) : 0;
   float dx01 = (y1 > y0) ? (float)(x1 - x0) / (y1 - y0) : 0;
   float dx12 = (y2 > y1) ? (float)(x2 - x1) / (y2 - y1) : 0;
-  float xa = (float)x0, xb = (float)x0;
+  // y1==y0（平顶/平底）时右边必须从 x1 出发，否则两边都从 x0 出发会画歪
+  float xa = (float)x0, xb = (float)((y1 > y0) ? x0 : x1);
   for (int y = y0; y <= y2; y++) {
     int xL = (int)xa, xR = (int)xb;
     if (xL > xR) { int t = xL; xL = xR; xR = t; }
@@ -1560,12 +1561,12 @@ static const LayoutBtn WASD_MOVE[] = {
   {0x08, 109, 93, 8, "R", 1, 1},
 };
 static const LayoutBtn RIGHT_CLUSTER[] = {
-  {0x0004, 147, 60, 13, "B3", 0, 0},
-  {0x0008, 195, 45, 13, "B4", 0, 0},
+  {0x0004, 147, 60, 13, "X", 0, 0},
+  {0x0008, 195, 45, 13, "Y", 0, 0},
   {0x0020, 243, 45, 13, "R1", 0, 0},
   {0x0010, 291, 60, 13, "L1", 0, 0},
-  {0x0001, 147, 108, 13, "B1", 0, 0},
-  {0x0002, 195, 93, 13, "B2", 0, 0},
+  {0x0001, 147, 108, 13, "A", 0, 0},
+  {0x0002, 195, 93, 13, "B", 0, 0},
   {0x0080, 243, 93, 13, "R2", 0, 0},
   {0x0040, 291, 108, 13, "L2", 0, 0},
 };
@@ -1627,7 +1628,8 @@ void drawButtonLayout() {
 }
 
 void pushHist(const char *label) {
-  if (!histOpts[0].value) return; // input history disabled
+  // 输入历史 或 放大输入历史 任一开启都要记录
+  if (!histOpts[0].value && !histOpts[6].value) return;
   strncpy(histLabels[histHead], label, 2);
   histLabels[histHead][2] = 0;
   histHead = (histHead + 1) % HIST_MAX;
@@ -1663,7 +1665,8 @@ void drawBigInput(const char *lab) {
 }
 
 void drawInputHistory() {
-  if (!histOpts[0].value) return;
+  // 放大输入历史也算一个"输入历史入口"：开启时同样要画底部记录
+  if (!histOpts[0].value && !histOpts[6].value) return;
   if (histOpts[6].value && histCount > 0) {   // 放大输入历史
     int last = (histHead - 1 + HIST_MAX) % HIST_MAX;
     drawBigInput(histLabels[last]);
@@ -2307,7 +2310,7 @@ void renderScene(int16_t outX, int16_t inX) {
   } else if (view == VIEW_LAYOUT) {
     if (!gifDrawCurrent()) drawBackground(bgOpts[0].value);  // 无 GIF 时回退静态背景
     drawStatusBar();
-    drawButtonLayout();
+    if (!histOpts[6].value) drawButtonLayout();   // 放大输入历史：隐藏布局让位
     drawInputHistory();
   } else if (view == VIEW_SUB) {
     renderSub();
@@ -2758,10 +2761,10 @@ void onInputFrame(uint8_t *payload, uint8_t len) {
     if (dEdge & 0x02) pushHist("D");
     if (dEdge & 0x04) pushHist("L");
     if (dEdge & 0x08) pushHist("R");
-    if (bEdge & 0x0001) pushHist("1");
-    if (bEdge & 0x0002) pushHist("2");
-    if (bEdge & 0x0004) pushHist("3");
-    if (bEdge & 0x0008) pushHist("4");
+    if (bEdge & 0x0001) pushHist("A");
+    if (bEdge & 0x0002) pushHist("B");
+    if (bEdge & 0x0004) pushHist("X");
+    if (bEdge & 0x0008) pushHist("Y");
     if (bEdge & 0x0010) pushHist("L1");
     if (bEdge & 0x0020) pushHist("R1");
     if (bEdge & 0x0040) pushHist("L2");

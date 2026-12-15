@@ -87,8 +87,20 @@ def find_lib(res: str, source_dir: str | None = None) -> Path | None:
     roots.append(pkg.parent.parent)                # 源码运行时：仓库根
     if getattr(sys, "frozen", False):
         roots.append(Path(sys.executable).resolve().parent)
+    roots.append(Path.cwd())                       # 打包版从仓库里启动时靠这个
     for root in roots:
         cands.extend(sorted(root.glob(f"tools/*/build/{name}")))
+
+    # 和「重编」用同一套找目录逻辑：find_sim_dir 会扫 source_dir / 仓库根 /
+    # exe 所在目录 / cwd。打包运行时 source_dir 可能是空的，但重编仍能靠 cwd
+    # 找到 tools/，这里必须也能找到同一份 build/，否则重编完预览还是旧库。
+    try:
+        from .sim_build import find_sim_dir
+        d = find_sim_dir(source_dir)
+        if d is not None:
+            cands.append(d / "build" / name)
+    except Exception:  # noqa: BLE001
+        pass
 
     cands.append(pkg / "bin" / name)               # 打包内快照（最后兜底）
 

@@ -215,7 +215,8 @@ class SimPage(QWidget):
         cfg = {"layout": int(self.layout_combo.currentData() or 0),
                "saver": int(self.saver_combo.currentData() or 0),
                "hist": 1 if self.hist_check.isChecked() else 0}
-        tr("[预览] screen.start res=%s gfr=%s cfg=%s" % (res, gfr, cfg))
+        tr("[预览] screen.start res=%s gfr=%s cfg=%s play_boot=%s" % (
+            res, gfr, cfg, self.boot_check.isChecked()))
         ok = self.screen.start(res, gfr, cfg=cfg,
                               source_dir=getattr(self.state, "source_dir", "") or None,
                               play_boot=self.boot_check.isChecked())

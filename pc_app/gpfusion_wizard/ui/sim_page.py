@@ -119,6 +119,11 @@ class SimPage(QWidget):
             "对应固件 显示>按键布局。编辑页改的是自定义布局，这里要选「自定义」才能看到它。")
         self.layout_combo.currentIndexChanged.connect(self._on_layout_changed)
         row.addWidget(self.layout_combo)
+        self.boot_check = QCheckBox("播放开机动画")
+        self.boot_check.setChecked(True)
+        self.boot_check.setToolTip("预览启动时先播 0.1.4 的街机风开场（5 秒，期间固件忽略输入）")
+        self.boot_check.toggled.connect(self._on_boot_changed)
+        row.addWidget(self.boot_check)
         self.hist_check = QCheckBox("输入历史")
         self.hist_check.setToolTip("打开后布局缩到 0.78（和固件一样），底部显示输入记录")
         self.hist_check.toggled.connect(self._on_hist_changed)
@@ -212,7 +217,8 @@ class SimPage(QWidget):
                "hist": 1 if self.hist_check.isChecked() else 0}
         tr("[预览] screen.start res=%s gfr=%s cfg=%s" % (res, gfr, cfg))
         ok = self.screen.start(res, gfr, cfg=cfg,
-                              source_dir=getattr(self.state, "source_dir", "") or None)
+                              source_dir=getattr(self.state, "source_dir", "") or None,
+                              play_boot=self.boot_check.isChecked())
         if ok:
             self._apply_power()
             self.screen.setFocus()
@@ -238,6 +244,9 @@ class SimPage(QWidget):
         self.refresh()
 
     def _on_hist_changed(self, _checked: bool) -> None:
+        self.refresh()
+
+    def _on_boot_changed(self, _checked: bool) -> None:
         self.refresh()
 
     def _apply_power(self) -> None:

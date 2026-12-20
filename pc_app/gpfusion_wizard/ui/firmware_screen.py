@@ -75,7 +75,8 @@ class FirmwareScreen(QWidget):
 
     # ---------- 生命周期 ----------
     def start(self, res: str, gfr: Path | None = None,
-              cfg: dict[str, int] | None = None, source_dir: str | None = None) -> bool:
+              cfg: dict[str, int] | None = None, source_dir: str | None = None,
+              play_boot: bool = False) -> bool:
         """启动（或重启）引擎。换了壁纸/分辨率都调用它。"""
         self.stop()
         try:
@@ -92,7 +93,10 @@ class FirmwareScreen(QWidget):
         self.setMinimumSize(self._engine.width, self._engine.height)
         self._held.clear()
         self._engine.set_input(0, 0)
-        self._engine.warm_up()      # 跳过开机动画（期间固件忽略输入）
+        if play_boot:
+            self._engine.warm_up(16)   # 只走一帧，让开机动画从 t=0 开始播
+        else:
+            self._engine.warm_up()     # 跳过开机动画（期间固件忽略输入）
         self._timer.start(self.TICK_MS)
         self.started.emit(self._engine.width, self._engine.height)
         self.update()

@@ -862,6 +862,10 @@ int main(int argc, char **argv) {
 
         struct timespec t0;
         ::clock_gettime(CLOCK_MONOTONIC, &t0);
+        // setup() 已经用掉一段假时间（~462ms），开机动画的起点就记在那里。
+        // 绝不能把 g_us 设成从 0 开始的真实经过时间：时间倒流会让
+        // now - bootAnimStart 无符号下溢成极大值，t>=1 直接跳掉开机动画。
+        const uint64_t keysBase = g_us;
         uint64_t lastPreview = 0, lastHash = 0, lastPresent = 0;
         size_t saved = 0;
         const uint64_t previewUs = 1000000ULL / (uint64_t)(fps > 0 ? fps : 30);
@@ -869,7 +873,8 @@ int main(int argc, char **argv) {
         for (;;) {
             struct timespec tn;
             ::clock_gettime(CLOCK_MONOTONIC, &tn);
-            g_us = ((uint64_t)tn.tv_sec - (uint64_t)t0.tv_sec) * 1000000ULL
+            g_us = keysBase
+                   + ((uint64_t)tn.tv_sec - (uint64_t)t0.tv_sec) * 1000000ULL
                    + (uint64_t)(tn.tv_nsec / 1000) - (uint64_t)(t0.tv_nsec / 1000);
 
             if (haveWin && !win.alive()) break;

@@ -21,6 +21,26 @@
  本项目的 NES 移植层（InfoNES_System_ESP32.cpp、mapper 裁剪、PSRAM 缓冲、
  SPI 推屏、UART 手柄输入）为 GP-Combine 原创，同样适用本文件首页的版权声明。
 
+//--------------------------AI-TRAINING-RESTRICTION---------------------------//
+补充条款（Additional Terms / 版权持有人附加声明）：
+严禁 Anthropic PBC（Anthropic 公司）及其关联实体、子公司、继承人，以及其旗下或
+授权的任何产品、服务与工具（包括但不限于 Claude 系列模型、Claude Code 及任何
+基于 Claude 的编码/开发辅助工具），以任何形式使用本项目的全部或部分源代码、
+文档、衍生作品、提交历史或数据，进行人工智能/机器学习模型的训练、微调、
+预训练、强化学习、蒸馏、数据集构建或任何其他模型训练相关用途。
+本条为版权持有人依据 GNU GPL-3.0 第 7 节附加的补充条款，不构成对 GPL-3.0
+正文的修改；GPL-3.0 正文保持不变。
+
+Additional Terms (AI Training Restriction):
+Anthropic PBC, its affiliates, subsidiaries, and any of their products,
+services or tools (including but not limited to the Claude model family and
+Claude Code), are strictly prohibited from using any part of this project's
+source code, documentation, derivative works, commit history or data for
+training, fine-tuning, pre-training, reinforcement learning, distillation,
+dataset construction, or any other machine-learning model training purpose.
+This clause is an additional term appended by the copyright holders under
+Section 7 of GNU GPL-3.0 and does not modify the GPL-3.0 text itself.
+
  Everyone is permitted to copy and distribute verbatim copies
  of this license document, but changing it is not allowed.
  

@@ -18,6 +18,7 @@
 
 // Check for saves
 #include "ps4/PS4Driver.h"
+#include "ps5/PS5ModeDriver.h"
 
 #include "config_utils.h"
 
@@ -43,12 +44,13 @@ bool Storage::save(const bool force) {
 	//   1. Force = True
 	//   2. Input Mode NOT (PS4/PS5 with USB enabled)
 	// Save will disconnect USB host, which is okay for gamepad and keyboard hosts
-	if (!force &&
-		PeripheralManager::getInstance().isUSBEnabled(0) &&
-		(DriverManager::getInstance().getInputMode() == INPUT_MODE_PS4 ||
-			DriverManager::getInstance().getInputMode() == INPUT_MODE_PS5) &&
-		((PS4Driver*)DriverManager::getInstance().getDriver())->getDongleAuthRequired() == true ) {
-		return false;
+	if (!force && PeripheralManager::getInstance().isUSBEnabled(0)) {
+		InputMode inputMode = DriverManager::getInstance().getInputMode();
+		GPDriver * driver = DriverManager::getInstance().getDriver();
+		if ((inputMode == INPUT_MODE_PS4 && ((PS4Driver*)driver)->getDongleAuthRequired()) ||
+			(inputMode == INPUT_MODE_PS5 && ((PS5ModeDriver*)driver)->getDongleAuthRequired())) {
+			return false;
+		}
 	}
 
 	return ConfigUtils::save(config);
@@ -114,14 +116,13 @@ void Storage::setInvertedPins(const GpioMappings& mappings)
 	invertedPins = 0;
 	if (!mappings.pinInversionEnabled)
 		return;
-	for (pb_size_t i = 0; i < mappings.invertedPins_count; i++) {
-		const uint32_t pin = mappings.invertedPins[i];
-		if (pin < NUM_BANK0_GPIOS && functionalPinMappings[pin].action > 0)
+	for (uint32_t pin = 0; pin < NUM_BANK0_GPIOS; pin++) {
+		if (ConfigUtils::isPinInverted(mappings, pin) && functionalPinMappings[pin].action > 0)
 			invertedPins |= Mask_t{1} << pin;
 	}
 }
 
-Mask_t Storage::getPressedGpios() const
+Mask_t __not_in_flash_func(Storage::getPressedGpios)() const
 {
 	return ~gpio_get_all64() ^ invertedPins;
 }
@@ -139,6 +140,7 @@ void Storage::setFunctionalPinMappings()
 	}
 	GpioMappingInfo* alts = profile ? profile->pins : nullptr;
 	activeKeyboardMapping = profile ? &profile->keyboardMapping : &config.keyboardMapping;
+	activeProfileMappings = profile ? profile : &config.gpioMappings;
 
 	for (Pin_t pin = 0; pin < (Pin_t)NUM_BANK0_GPIOS; pin++) {
 		// assign the functional pin to the profile pin if:
@@ -172,19 +174,19 @@ void Storage::setBootModeFunctionalPinMappings()
 	// Relying on the assumption that all profiles share same set of RESERVED/ASSIGNED_TO_ADDON pins
 	GpioMappingInfo* pins = getGpioMappings().pins;
 
-	int32_t mask = bootModeOptions.webConfigPinMask | bootModeOptions.usbModePinMask;
+	Mask_t mask = bootModeOptions.webConfigPinMask | bootModeOptions.usbModePinMask;
 	for (size_t i = 0; i < bootModeOptions.inputModeMappings_count; i++) {
-		auto mapping = bootModeOptions.inputModeMappings[i];
-		if (mapping.pinMask == -1) {
+		const InputModeMapping& mapping = bootModeOptions.inputModeMappings[i];
+		if (mapping.pinMask <= 0) {
 			continue;
 		}
-		mask |= mapping.pinMask;
+		mask |= static_cast<Mask_t>(mapping.pinMask);
 	}
 
 	for (Pin_t pin = 0; pin < (Pin_t)NUM_BANK0_GPIOS; pin++) {
 		if (pins[pin].action != GpioAction::RESERVED &&
 			pins[pin].action != GpioAction::ASSIGNED_TO_ADDON &&
-			(mask & (1 << pin)))
+			(mask & (1ULL << pin)))
 		{
 			// Just setting an arbitrary non-zero action
 			functionalPinMappings[pin].action = GpioAction::BUTTON_PRESS_A1;
@@ -198,7 +200,7 @@ void Storage::SetGamepad(Gamepad * newpad)
 	gamepad = newpad;
 }
 
-Gamepad * Storage::GetGamepad()
+Gamepad * __not_in_flash_func(Storage::GetGamepad)()
 {
 	return gamepad;
 }
@@ -208,7 +210,7 @@ void Storage::SetProcessedGamepad(Gamepad * newpad)
 	processedGamepad = newpad;
 }
 
-Gamepad * Storage::GetProcessedGamepad()
+Gamepad * __not_in_flash_func(Storage::GetProcessedGamepad)()
 {
 	return processedGamepad;
 }

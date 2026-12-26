@@ -1,5 +1,5 @@
 #pragma once
-// GP-Fusion 用户按键布局 — 由 GP-Fusion 配置向导自动生成，请勿手改。
+// GP-Fusion 用户按键布局 — 由 GP-Combine 配置助手自动生成，请勿手改。
 #include "menu.h"
 
 #define USER_LAYOUT 1
@@ -27,3 +27,11 @@ static const LayoutBtn USER_CLUSTER[] = {
 #define USER_LEVER_Y 80
 #define USER_LEVER_RING 22
 #define USER_LEVER_KNOB 7
+
+// 状态栏元素位置（逻辑坐标；wifi 用的是圆心，和固件 drawMiniWireless 一致）
+#define USER_STATUS_TEXT_X 55
+#define USER_STATUS_TEXT_Y 1
+#define USER_STATUS_BATT_X 20
+#define USER_STATUS_BATT_Y 1
+#define USER_STATUS_WIFI_X 11
+#define USER_STATUS_WIFI_Y 10

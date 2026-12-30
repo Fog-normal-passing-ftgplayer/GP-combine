@@ -1,5 +1,6 @@
 #include "addons/wireless_receiver.h"
 #include "addons/nrf24.h"
+#include "inputmodes.h"
 #include "NeoPico.h"
 #include "storagemanager.h"
 #include "gamepad.h"
@@ -119,8 +120,12 @@ void WirelessReceiverAddon::handlePacket(const uint8_t *pkt) {
     }
     bootselCount = 0;
 
-    // 模式合法性校验：非法值（空中干扰/异常包）绝不能存进配置，否则重启后卡死
-    if (mode != 0xFF && mode > 16) {
+    // 模式合法性校验：非法值（空中干扰/异常包）绝不能存进配置，否则重启后卡死。
+    // 不能写死数值上限：v0.8.0 上游新增了 SINPUT(17) / SWITCH2_PRO(19)，旧写法
+    // `mode > 16` 会把这两个合法模式当杂包整包丢弃 —— 接收端永远确认不了模式，
+    // 既不配对也不切模式，表现就是连不上/断连。是否合法以上游 InputMode 属性表
+    // 为准：以后枚举再加模式自动放行，reserved 的编号（16/18）自动挡掉。
+    if (mode != 0xFF && inputModeAttributes((InputMode)mode) == nullptr) {
         return;
     }
 
